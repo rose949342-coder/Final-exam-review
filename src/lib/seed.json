@@ -1,0 +1,656 @@
+{
+  "subjects": [
+    {
+      "id": "subj_primary",
+      "name": "数学基础",
+      "shortName": "数学",
+      "description": "联调用样例学科",
+      "isPrimary": true,
+      "status": "active",
+      "questionCount": 20
+    },
+    {
+      "id": "subj_secondary",
+      "name": "第二学科",
+      "shortName": "待开放",
+      "description": "内容准备中",
+      "isPrimary": false,
+      "status": "coming_soon",
+      "questionCount": 0
+    }
+  ],
+  "topics": [
+    {
+      "id": "top_1",
+      "subjectId": "subj_primary",
+      "parentId": null,
+      "name": "函数与图像",
+      "weight": 0.2,
+      "order": 1,
+      "keywords": [
+        "函数",
+        "图像",
+        "对称轴"
+      ]
+    },
+    {
+      "id": "top_2",
+      "subjectId": "subj_primary",
+      "parentId": null,
+      "name": "数列与递推",
+      "weight": 0.2,
+      "order": 2,
+      "keywords": [
+        "数列",
+        "公差",
+        "公比"
+      ]
+    },
+    {
+      "id": "top_3",
+      "subjectId": "subj_primary",
+      "parentId": null,
+      "name": "概率与统计",
+      "weight": 0.2,
+      "order": 3,
+      "keywords": [
+        "概率",
+        "均值",
+        "方差"
+      ]
+    },
+    {
+      "id": "top_4",
+      "subjectId": "subj_primary",
+      "parentId": null,
+      "name": "向量与几何",
+      "weight": 0.2,
+      "order": 4,
+      "keywords": [
+        "向量",
+        "内积",
+        "垂直"
+      ]
+    },
+    {
+      "id": "top_5",
+      "subjectId": "subj_primary",
+      "parentId": null,
+      "name": "导数与变化率",
+      "weight": 0.2,
+      "order": 5,
+      "keywords": [
+        "导数",
+        "切线",
+        "极值"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q_001",
+      "subjectId": "subj_primary",
+      "topicId": "top_1",
+      "type": "single_choice",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "函数 y = x² 的最小值是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "0"
+        },
+        {
+          "key": "B",
+          "text": "1"
+        },
+        {
+          "key": "C",
+          "text": "−1"
+        }
+      ],
+      "answer": "A",
+      "explanation": "平方非负，x 为零时取到最小值。",
+      "sourceRef": "数学联调样题 · 函数与图像"
+    },
+    {
+      "id": "q_002",
+      "subjectId": "subj_primary",
+      "topicId": "top_1",
+      "type": "multi_choice",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "哪些点在 y = x² 上？",
+      "options": [
+        {
+          "key": "A",
+          "text": "(1,1)"
+        },
+        {
+          "key": "B",
+          "text": "(-1,1)"
+        },
+        {
+          "key": "C",
+          "text": "(2,2)"
+        }
+      ],
+      "answer": [
+        "A",
+        "B"
+      ],
+      "explanation": "分别代入横坐标，前两个点均满足等式。",
+      "sourceRef": "数学联调样题 · 函数与图像"
+    },
+    {
+      "id": "q_003",
+      "subjectId": "subj_primary",
+      "topicId": "top_1",
+      "type": "judge",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "一次函数 y = 2x + 3 的截距为 3。",
+      "options": [
+        {
+          "key": "T",
+          "text": "正确"
+        },
+        {
+          "key": "F",
+          "text": "错误"
+        }
+      ],
+      "answer": "T",
+      "explanation": "令 x = 0，得 y = 3。",
+      "sourceRef": "数学联调样题 · 函数与图像"
+    },
+    {
+      "id": "q_004",
+      "subjectId": "subj_primary",
+      "topicId": "top_1",
+      "type": "fill_blank",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "求 f(x) = 3x + 2 在 x = 2 时的函数值。",
+      "options": [],
+      "answer": "8",
+      "explanation": "3 × 2 + 2 = 8。",
+      "sourceRef": "数学联调样题 · 函数与图像"
+    },
+    {
+      "id": "q_005",
+      "subjectId": "subj_primary",
+      "topicId": "top_2",
+      "type": "single_choice",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "数列 2、5、8 的公差是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "2"
+        },
+        {
+          "key": "B",
+          "text": "3"
+        },
+        {
+          "key": "C",
+          "text": "5"
+        }
+      ],
+      "answer": "B",
+      "explanation": "相邻后项减前项等于 3。",
+      "sourceRef": "数学联调样题 · 数列与递推"
+    },
+    {
+      "id": "q_006",
+      "subjectId": "subj_primary",
+      "topicId": "top_2",
+      "type": "multi_choice",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "哪些数列为等比数列？",
+      "options": [
+        {
+          "key": "A",
+          "text": "2、4、8"
+        },
+        {
+          "key": "B",
+          "text": "9、3、1"
+        },
+        {
+          "key": "C",
+          "text": "1、3、5"
+        }
+      ],
+      "answer": [
+        "A",
+        "B"
+      ],
+      "explanation": "前两组相邻项之比分别恒为 2 和 1/3。",
+      "sourceRef": "数学联调样题 · 数列与递推"
+    },
+    {
+      "id": "q_007",
+      "subjectId": "subj_primary",
+      "topicId": "top_2",
+      "type": "judge",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "等差数列的公差必须大于 0。",
+      "options": [
+        {
+          "key": "T",
+          "text": "正确"
+        },
+        {
+          "key": "F",
+          "text": "错误"
+        }
+      ],
+      "answer": "F",
+      "explanation": "公差也可以为零或负数。",
+      "sourceRef": "数学联调样题 · 数列与递推"
+    },
+    {
+      "id": "q_008",
+      "subjectId": "subj_primary",
+      "topicId": "top_2",
+      "type": "fill_blank",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "等差数列首项为 3，公差为 2，求第 5 项。",
+      "options": [],
+      "answer": "11",
+      "explanation": "第 5 项为 3 + 4 × 2。",
+      "sourceRef": "数学联调样题 · 数列与递推"
+    },
+    {
+      "id": "q_009",
+      "subjectId": "subj_primary",
+      "topicId": "top_3",
+      "type": "single_choice",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "掷一枚均匀骰子，出现偶数的概率是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1/6"
+        },
+        {
+          "key": "B",
+          "text": "1/2"
+        },
+        {
+          "key": "C",
+          "text": "2/3"
+        }
+      ],
+      "answer": "B",
+      "explanation": "六个点数中有三个偶数。",
+      "sourceRef": "数学联调样题 · 概率与统计"
+    },
+    {
+      "id": "q_010",
+      "subjectId": "subj_primary",
+      "topicId": "top_3",
+      "type": "multi_choice",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "哪些统计量与原数据的单位相同？",
+      "options": [
+        {
+          "key": "A",
+          "text": "均值"
+        },
+        {
+          "key": "B",
+          "text": "标准差"
+        },
+        {
+          "key": "C",
+          "text": "方差"
+        }
+      ],
+      "answer": [
+        "A",
+        "B"
+      ],
+      "explanation": "方差的单位为原单位的平方。",
+      "sourceRef": "数学联调样题 · 概率与统计"
+    },
+    {
+      "id": "q_011",
+      "subjectId": "subj_primary",
+      "topicId": "top_3",
+      "type": "judge",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "一组相同数据的方差是零。",
+      "options": [
+        {
+          "key": "T",
+          "text": "正确"
+        },
+        {
+          "key": "F",
+          "text": "错误"
+        }
+      ],
+      "answer": "T",
+      "explanation": "各数据与均值的差都为零。",
+      "sourceRef": "数学联调样题 · 概率与统计"
+    },
+    {
+      "id": "q_012",
+      "subjectId": "subj_primary",
+      "topicId": "top_3",
+      "type": "fill_blank",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "数据 2、4、6 的均值是多少？",
+      "options": [],
+      "answer": "4",
+      "explanation": "总和为 12，除以数据个数 3。",
+      "sourceRef": "数学联调样题 · 概率与统计"
+    },
+    {
+      "id": "q_013",
+      "subjectId": "subj_primary",
+      "topicId": "top_4",
+      "type": "single_choice",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "向量 (3,4) 的长度是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "5"
+        },
+        {
+          "key": "B",
+          "text": "7"
+        },
+        {
+          "key": "C",
+          "text": "25"
+        }
+      ],
+      "answer": "A",
+      "explanation": "长度为 √(9 + 16) = 5。",
+      "sourceRef": "数学联调样题 · 向量与几何"
+    },
+    {
+      "id": "q_014",
+      "subjectId": "subj_primary",
+      "topicId": "top_4",
+      "type": "multi_choice",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "哪些向量与 (1,0) 垂直？",
+      "options": [
+        {
+          "key": "A",
+          "text": "(0,1)"
+        },
+        {
+          "key": "B",
+          "text": "(0,-2)"
+        },
+        {
+          "key": "C",
+          "text": "(1,1)"
+        }
+      ],
+      "answer": [
+        "A",
+        "B"
+      ],
+      "explanation": "前两项与给定向量的内积都为零。",
+      "sourceRef": "数学联调样题 · 向量与几何"
+    },
+    {
+      "id": "q_015",
+      "subjectId": "subj_primary",
+      "topicId": "top_4",
+      "type": "judge",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "向量相加满足交换律。",
+      "options": [
+        {
+          "key": "T",
+          "text": "正确"
+        },
+        {
+          "key": "F",
+          "text": "错误"
+        }
+      ],
+      "answer": "T",
+      "explanation": "坐标相加满足交换律。",
+      "sourceRef": "数学联调样题 · 向量与几何"
+    },
+    {
+      "id": "q_016",
+      "subjectId": "subj_primary",
+      "topicId": "top_4",
+      "type": "fill_blank",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "向量 (1,2) 与 (3,4) 的内积是多少？",
+      "options": [],
+      "answer": "11",
+      "explanation": "1 × 3 + 2 × 4 = 11。",
+      "sourceRef": "数学联调样题 · 向量与几何"
+    },
+    {
+      "id": "q_017",
+      "subjectId": "subj_primary",
+      "topicId": "top_5",
+      "type": "single_choice",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "函数 y = x² 在 x = 3 处的导数是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "3"
+        },
+        {
+          "key": "B",
+          "text": "6"
+        },
+        {
+          "key": "C",
+          "text": "9"
+        }
+      ],
+      "answer": "B",
+      "explanation": "导函数为 2x，代入 x = 3 得 6。",
+      "sourceRef": "数学联调样题 · 导数与变化率"
+    },
+    {
+      "id": "q_018",
+      "subjectId": "subj_primary",
+      "topicId": "top_5",
+      "type": "multi_choice",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "哪些函数在实数域上处处可导？",
+      "options": [
+        {
+          "key": "A",
+          "text": "x²"
+        },
+        {
+          "key": "B",
+          "text": "3x + 1"
+        },
+        {
+          "key": "C",
+          "text": "绝对值函数"
+        }
+      ],
+      "answer": [
+        "A",
+        "B"
+      ],
+      "explanation": "绝对值函数在原点不可导。",
+      "sourceRef": "数学联调样题 · 导数与变化率"
+    },
+    {
+      "id": "q_019",
+      "subjectId": "subj_primary",
+      "topicId": "top_5",
+      "type": "judge",
+      "difficulty": 1,
+      "year": "2025",
+      "stem": "常数函数的导数恒为 0。",
+      "options": [
+        {
+          "key": "T",
+          "text": "正确"
+        },
+        {
+          "key": "F",
+          "text": "错误"
+        }
+      ],
+      "answer": "T",
+      "explanation": "常数函数的增量始终为零。",
+      "sourceRef": "数学联调样题 · 导数与变化率"
+    },
+    {
+      "id": "q_020",
+      "subjectId": "subj_primary",
+      "topicId": "top_5",
+      "type": "fill_blank",
+      "difficulty": 2,
+      "year": "2024",
+      "stem": "曲线 y = x³ 在 x = 2 处的切线斜率是多少？",
+      "options": [],
+      "answer": "12",
+      "explanation": "切线斜率等于导数值，3 × 2² = 12。",
+      "sourceRef": "数学联调样题 · 导数与变化率"
+    }
+  ],
+  "diagnosticPapers": [
+    {
+      "id": "diag_paper_1",
+      "subjectId": "subj_primary",
+      "title": "基础诊断 · 样卷 A",
+      "durationMinutes": 25,
+      "questionIds": [
+        "q_001",
+        "q_002",
+        "q_003",
+        "q_004",
+        "q_005",
+        "q_006",
+        "q_007",
+        "q_008",
+        "q_009",
+        "q_010",
+        "q_011",
+        "q_012",
+        "q_013",
+        "q_014",
+        "q_015",
+        "q_016",
+        "q_017",
+        "q_018",
+        "q_019",
+        "q_020"
+      ]
+    }
+  ],
+  "planTemplates": [
+    {
+      "id": "tpl_light",
+      "name": "巩固"
+    },
+    {
+      "id": "tpl_balanced",
+      "name": "均衡"
+    },
+    {
+      "id": "tpl_intensive",
+      "name": "强化"
+    }
+  ],
+  "materials": [
+    {
+      "id": "mat_sample_1",
+      "subjectId": "subj_primary",
+      "title": "函数与图像复习提要",
+      "format": "txt",
+      "pageCount": 1,
+      "charCount": 16,
+      "uploadedAt": "2026-12-10T00:00:00.000Z",
+      "focusItems": [
+        {
+          "id": "foc_1",
+          "keyword": "函数与图像",
+          "hitCount": 1,
+          "score": 80,
+          "matchedTopicId": "top_1",
+          "matchedTopicName": "函数与图像",
+          "sourcePages": [
+            1
+          ],
+          "snippet": "平方非负，x 为零时取到最小值。"
+        }
+      ]
+    },
+    {
+      "id": "mat_sample_2",
+      "subjectId": "subj_primary",
+      "title": "数列与递推复习提要",
+      "format": "txt",
+      "pageCount": 1,
+      "charCount": 12,
+      "uploadedAt": "2026-12-10T00:00:00.000Z",
+      "focusItems": [
+        {
+          "id": "foc_1",
+          "keyword": "数列与递推",
+          "hitCount": 1,
+          "score": 80,
+          "matchedTopicId": "top_2",
+          "matchedTopicName": "数列与递推",
+          "sourcePages": [
+            1
+          ],
+          "snippet": "相邻后项减前项等于 3。"
+        }
+      ]
+    },
+    {
+      "id": "mat_sample_3",
+      "subjectId": "subj_primary",
+      "title": "概率与统计复习提要",
+      "format": "txt",
+      "pageCount": 1,
+      "charCount": 11,
+      "uploadedAt": "2026-12-10T00:00:00.000Z",
+      "focusItems": [
+        {
+          "id": "foc_1",
+          "keyword": "概率与统计",
+          "hitCount": 1,
+          "score": 80,
+          "matchedTopicId": "top_3",
+          "matchedTopicName": "概率与统计",
+          "sourcePages": [
+            1
+          ],
+          "snippet": "六个点数中有三个偶数。"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+id,subjectId,topicId,type,difficulty,year,stem,options,answer,explanation,sourceRef
+"q_001","subj_primary","top_1","single_choice","1","2025","函数 y = x² 的最小值是多少？","[{""key"":""A"",""text"":""0""},{""key"":""B"",""text"":""1""},{""key"":""C"",""text"":""−1""}]","A","平方非负，x 为零时取到最小值。","数学联调样题 · 函数与图像"

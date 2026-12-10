@@ -1,0 +1,5 @@
+import { escapeHtml } from '../core/dom.js'
+export const renderLoading = () => '<p class="notice" role="status">正在读取…</p>'
+export const renderEmptyState = message => '<p class="notice">' + escapeHtml(message) + '</p>'
+export const renderError = message => '<p class="notice error" role="alert">' + escapeHtml(message) + '</p>'
+export const renderToast = toast => toast ? '<span role="status">' + escapeHtml(toast.message) + '</span>' : ''

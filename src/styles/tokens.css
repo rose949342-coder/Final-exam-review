@@ -1,0 +1,13 @@
+:root {
+  color-scheme: light;
+  --ink: #153746;
+  --teal: #126c60;
+  --paper: #f9fbf7;
+  --line: #c7d5cd;
+  --muted: #50665d;
+  --wash: #e4f0e6;
+  --radius: 6px;
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}

@@ -1,0 +1,51 @@
+@import './tokens.css';
+* { box-sizing: border-box }
+body { margin: 0; line-height: 1.65 }
+#app { width: min(100% - 40px, 1040px); margin: 0 auto 4rem }
+header { border-bottom: 1px solid var(--line); margin-bottom: 2rem }
+.mast, nav, .actions, .pager, .profile { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap }
+.mast { padding: 1.4rem 0 1rem; justify-content: space-between }
+.brand, h1, h2, legend { font-family: ui-serif, "Songti SC", SimSun, serif }
+.brand { font-weight: bold; font-size: 1.35rem; color: var(--ink); text-decoration: none }
+.local, .subject, .muted { color: var(--muted); font-size: .9rem }
+nav { gap: .2rem 1.3rem }
+nav a { padding: .4rem 0; text-decoration: none; color: var(--muted) }
+nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -3px var(--teal); font-weight: 700 }
+h1 { font-size: clamp(2rem, 5vw, 3.6rem); line-height: 1.15; margin: .3em 0 .6em }
+h2 { font-size: 1.4rem; margin: 1.2em 0 .45em }
+h3, p { margin: .7em 0 }
+a { color: var(--teal); text-underline-offset: .22em }
+.cover { display: grid; grid-template-columns: 1fr minmax(220px, 35%); gap: 2rem; padding: clamp(1.4rem, 5vw, 3.2rem); background: var(--wash); border-left: 6px solid var(--teal); border-radius: var(--radius) }
+.cover h1 { font-size: clamp(2.8rem, 7vw, 4.9rem) }
+.cover aside { border-left: 1px solid var(--line); padding-left: 1.5rem }
+.cover aside h2 { margin: 0 0 .3rem }
+.cover aside a { display: block; padding: .2rem 0; text-decoration: none }
+.cover aside span { font-variant-numeric: tabular-nums; color: var(--muted); margin-right: .75rem }
+.entries { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.3rem; margin: 1.5rem 0 }
+.entries a { text-decoration: none; color: var(--ink); padding: .8rem 0; border-top: 2px solid var(--teal) }
+.entries h2 { margin: 0 }
+button, .button { cursor: pointer; background: var(--teal); border: 1px solid var(--teal); color: white; padding: .55rem 1rem; border-radius: var(--radius); font: inherit; display: inline-block; text-decoration: none }
+.secondary, .pager button { background: transparent; color: var(--teal) }
+button:disabled { opacity: .6; cursor: wait }
+a:hover { text-decoration: underline }
+:focus-visible { outline: 3px solid #bb7615; outline-offset: 3px }
+form { max-width: 680px }
+fieldset, article { min-width: 0; border: 1px solid var(--line); padding: 1rem 1.2rem; border-radius: var(--radius); margin: 1rem 0 }
+legend { font-size: 1.15rem; font-weight: bold; padding: 0 .2rem }
+label { display: block; margin: .65rem 0 }
+input:not([type=radio]):not([type=checkbox]), textarea, select { display: block; border: 1px solid #80948b; border-radius: 4px; padding: .5rem; width: 100%; max-width: 34rem; font: inherit; background: white; color: var(--ink) }
+input[type=radio], input[type=checkbox] { accent-color: var(--teal) }
+.choice, summary { cursor: pointer }
+details { margin: 1rem 0 }
+.drop { padding: 1rem; border: 1px dashed var(--teal); background: var(--wash) }
+.notice { background: var(--wash); padding: .8rem 1rem; border-radius: var(--radius) }
+.error { background: #f6e9df; color: #853600 }
+.radar { width: min(200px, 100%) }
+.toast:not(:empty) { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; padding: .55rem 1rem; border-radius: var(--radius) }
+main { overflow-wrap: anywhere }
+@media (max-width: 768px) {
+  #app { width: calc(100% - 28px) }
+  .cover, .entries { grid-template-columns: 1fr; gap: .6rem }
+  .cover aside { border: 0; border-top: 1px solid var(--line); padding: .85rem 0 0 }
+  nav { gap: .2rem .9rem }
+}
