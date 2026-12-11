@@ -14,7 +14,7 @@
   - 必须通过 Pull Request 合并。
   - **审批人数要求**：至少 **2 人审批**（`G0 技术主程` + `该组组长`）。
   - 禁止 Force Push、禁止删除 `main`。
-  - （可选）开启 GitHub Actions 构建检查，确保 `npm run build` 与 `npm test` 通过才允许合并。
+  - 合入 `main` 前，GitHub Actions 的 `npm test` 和 `npm run build` 两项检查必须全部通过。每次向 PR 推送新提交都会重新检查。
 
 ### 2. 各组 Feature 分支（固定 7 条）
 按分工计划“每组一条 feature 分支，每天至少合并一次”：
