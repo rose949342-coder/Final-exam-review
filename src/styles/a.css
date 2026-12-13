@@ -1,0 +1,40 @@
+/* A1 首页 · 只用 tokens.css 变量，不写字面色值 */
+.a-cover { border-left-width: 6px }
+
+.a-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 0 0 1.4rem }
+.a-stat { border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; background: var(--paper) }
+.a-stat b { display: block; font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.2; font-variant-numeric: tabular-nums }
+.a-stat small { color: var(--muted) }
+
+.a-resume { display: inline-flex; align-items: center; gap: .5rem; margin: 0 0 1rem;
+  padding: .5rem .9rem; border: 1px dashed var(--teal); border-radius: var(--radius);
+  background: var(--wash); color: var(--ink); text-decoration: none; font-weight: 700 }
+.a-resume:hover { text-decoration: none; background: var(--line) }
+
+.a-main-card { cursor: pointer; display: block; width: 100%; text-align: left; color: var(--ink);
+  background: var(--wash); border: 2px solid var(--teal); border-radius: var(--radius);
+  padding: clamp(1.4rem, 5vw, 2.4rem); font: inherit }
+.a-main-card h1 { margin: .2em 0 .4em }
+.a-main-card .a-go { color: var(--teal); font-weight: 700 }
+.a-hero-sub { color: var(--muted); margin: .2em 0 1.1em }
+
+.a-points a { display: block; padding: .22rem 0 }
+
+.a-entries { grid-template-columns: repeat(2, 1fr) }
+.a-entries a { border-top: 2px solid var(--teal); padding: 1rem 0; text-decoration: none; color: var(--ink); display: block }
+.a-entries a:hover { text-decoration: none }
+.a-entries h2 { margin: 0 0 .2em }
+.a-entries p { color: var(--muted); margin: 0 }
+
+.a-soon { cursor: pointer; text-align: left; font: inherit; color: var(--muted);
+  border: 1px dashed var(--line); border-radius: var(--radius);
+  background: var(--paper); padding: .9rem 1rem; margin-top: 1.3rem; width: 100%; opacity: .8 }
+.a-soon b { color: var(--ink) }
+.a-soon:hover { opacity: 1 }
+
+@media (max-width: 768px) {
+  .a-stats { grid-template-columns: 1fr; gap: .5rem }
+  .a-stat { padding: .55rem .8rem }
+  .a-stat b { display: inline; font-size: 1.25rem; margin-right: .6rem }
+  .a-entries { grid-template-columns: 1fr }
+}
