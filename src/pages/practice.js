@@ -8,7 +8,7 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
   const { type, year, mode } = match.query
   const topicId = match.params.topicId || match.query.topicId
   const retry = mode === 'wrong'
-  const scope = scopeKey({ subjectId, topicId, mode: retry ? 'wrong_retry' : 'practice' })
+  const scope = scopeKey({ subjectId, topicId, type, year, mode: retry ? 'wrong_retry' : 'practice' })
 
   const questions = retry
     ? (await listWrongQuestions({ subjectId, topicId })).map(row => row.question)
@@ -17,20 +17,23 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
   let index = 0
   const results = new Map()
   let startedAt = Date.now()
-  let timer = null
+  let submitting = false
+  let finished = false
 
   const saved = readProgress()
   if (saved && saved.scope === scope && saved.index < questions.length) {
     index = saved.index
     if (saved.results) {
-      Object.entries(saved.results).forEach(([k, v]) => results.set(k, v))
+      for (const question of questions) {
+        const result = saved.results[question.id]
+        if (result?.questionId === question.id) results.set(question.id, result)
+      }
     }
     if (saved.startedAt) startedAt = saved.startedAt
   }
 
   function persist() {
     if (!questions.length) return
-    if (results.size >= questions.length) return clearProgress()
     const serialized = {}
     results.forEach((v, k) => { serialized[k] = v })
     writeProgress({
@@ -52,8 +55,15 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
   function draw() {
     const q = questions[index]
     const heading = '<h1>' + (retry ? '错题重练' : '自由练习') + '</h1>'
+    if (finished) {
+      const correctCount = [...results.values()].filter(result => result.isCorrect).length
+      el.innerHTML = heading + '<h2>本次练习已交卷</h2><p>答对 ' + correctCount + ' / ' + questions.length
+        + ' 题，用时 ' + formatTime(Math.floor((Date.now() - startedAt) / 1000))
+        + '。</p><p><a href="#/wrong-book">查看错题本</a></p>'
+      return
+    }
     if (!q) {
-      el.innerHTML = heading + renderEmptyState('当前条件下没有题目。') + '<a href=" ">查看全部练习</a >'
+      el.innerHTML = heading + renderEmptyState('当前条件下没有题目。') + '<a href="#/practice">查看全部练习</a>'
       return
     }
 
@@ -79,7 +89,6 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
       + '<details open><summary>答题卡</summary><div class="pager">'
       + questions.map((item, i) => {
         const r = results.get(item.id)
-        const cls = r ? (r.isCorrect ? 'correct' : 'wrong') : 'unanswered'
         const style = r
           ? (r.isCorrect ? 'background:#dcfce7;color:#166534;' : 'background:#fee2e2;color:#991b1b;')
           : 'background:#f3f4f6;color:#374151;'
@@ -90,8 +99,7 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
       + '<p><a href="#/wrong-book">查看错题本</a ></p >'
   }
 
-  if (timer) clearInterval(timer)
-  timer = setInterval(() => {
+  const timer = setInterval(() => {
     const span = el.querySelector('#practice-timer')
     if (span) span.textContent = formatTime(Math.floor((Date.now() - startedAt) / 1000))
   }, 1000)
@@ -99,50 +107,48 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
   draw()
   persist()
 
-  const offClick = on('click', '[data-index]', (_, button) => {
+  on('click', '[data-index]', (_, button) => {
+    if (submitting) return
     index = Number(button.dataset.index)
     persist()
     draw()
   })
 
-  const offSubmit = on('submit', 'form', async (event, form) => {
+  on('change', 'form input[type=radio]', (_, input) => input.form?.requestSubmit())
+  on('submit', 'form', async (event, form) => {
     event.preventDefault()
     const q = questions[index]
-    if (!q || results.has(q.id)) return
-    const userAnswer = answerValue(form, q)
-    if (!userAnswer || (Array.isArray(userAnswer) && userAnswer.length === 0)) {
-      alert('请先作答')
-      return
+    if (!q || results.has(q.id) || submitting) return
+    const userAnswer = answerValue(new FormData(form), q)
+    if (!userAnswer.length) throw new Error('请先作答。')
+    const button = form.querySelector('button[type=submit]')
+    submitting = true
+    button.disabled = true
+    try {
+      const result = await submitAnswer({
+        questionId: q.id,
+        userAnswer,
+        mode: retry ? 'wrong_retry' : 'practice',
+        sessionId: scope
+      })
+      results.set(q.id, result)
+      persist()
+      draw()
+    } finally {
+      submitting = false
+      button.disabled = false
     }
-    const res = await submitAnswer({
-      questionId: q.id,
-      userAnswer,
-      mode: retry ? 'wrong_retry' : 'practice',
-      sessionId: scope
-    })
-    results.set(q.id, res)
-    persist()
+  })
+
+  on('click', '#finish-btn', () => {
+    if (submitting || finished) return
+    const unanswered = questions.length - results.size
+    if (unanswered > 0 && !confirm('还有 ' + unanswered + ' 题未答，确定交卷？')) return
+    finished = true
+    clearInterval(timer)
+    clearProgress()
     draw()
   })
 
-  const offFinish = on('click', '#finish-btn', () => {
-    const unanswered = questions.length - results.size
-    if (unanswered > 0) {
-      const ok = confirm('还有 ' + unanswered + ' 题未答，确定交卷？')
-      if (!ok) return
-    }
-    const correctCount = Array.from(results.values()).filter(r => r.isCorrect).length
-    clearProgress()
-    if (typeof window !== 'undefined') {
-      window.location.hash = '#/report'
-    }
-    alert('交卷完成：答对 ' + correctCount + ' / ' + questions.length)
-  })
-
-  return () => {
-    if (timer) clearInterval(timer)
-    offClick()
-    offSubmit()
-    offFinish()
-  }
+  return () => clearInterval(timer)
 }

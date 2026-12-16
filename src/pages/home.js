@@ -18,7 +18,7 @@ export async function mountHomePage(el, { store, on }) {
   const soon = subjects.find(s => s.status === 'coming_soon')
   const scope = scopeKey({ subjectId: subject.id })
   const progress = readProgress()
-  const canResume = !!progress && progress.scope === scope && progress.answered < progress.total
+  const canResume = !!progress && progress.scope === scope
   const resumeNo = canResume ? Math.min(progress.index + 1, progress.total) : 0
 
   el.innerHTML = `

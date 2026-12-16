@@ -3,8 +3,10 @@
 
 const KEY = 'review-demo.practice.progress.v1'
 
-export function scopeKey({ subjectId, topicId, mode = 'practice' }) {
-  return [subjectId, topicId || 'all', mode].join('|')
+export function scopeKey({ subjectId, topicId, mode = 'practice', type, year }) {
+  const scope = [subjectId, topicId || 'all', mode]
+  if (type || year) scope.push(type ?? '', year ?? '')
+  return scope.join('|')
 }
 
 export function readProgress() {
