@@ -4,6 +4,7 @@ import { mountWrongBookPage } from './pages/wrongBook.js'
 import { mountDiagnosticPage } from './pages/diagnostic.js'
 import { mountReportPage } from './pages/report.js'
 import { mountPlanPage } from './pages/plan.js'
+import { mountProgressPage } from './pages/progress.js'
 import { mountUploadPage } from './pages/upload.js'
 import { mountSettingsPage } from './pages/settings.js'
 
@@ -16,6 +17,7 @@ export const routes = [
   ['/report', '掌握度报告', mountReportPage],
   ['/report/:attemptId', '测评报告', mountReportPage],
   ['/plan', '学习计划', mountPlanPage],
+  ['/progress', '学习进度', mountProgressPage],
   ['/upload', '资料重点', mountUploadPage],
   ['/settings', '演示设置', mountSettingsPage],
   ['*', '未找到页面', el => {
