@@ -1,5 +1,5 @@
 import LZString from 'lz-string'
-import { data, initialData, copy } from './db.js'
+import { data, initialData, copy, persistStudyState } from './db.js'
 
 function check(valid) {
   if (!valid) throw new Error('演示包格式、版本或数据引用无效，原数据已保留。')
@@ -80,10 +80,12 @@ export async function exportDemoPackage() {
 }
 export async function importDemoPackage(pkgJson) {
   Object.assign(data, validate(pkgJson))
+  persistStudyState()
   return { importedAt: new Date().toISOString(), questionCount: data.questions.length, wrongCount: data.wrongBook.length }
 }
 export async function resetToSeed() {
   Object.assign(data, initialData())
+  persistStudyState()
   return { reset: true }
 }
 export function encodeStateToUrl(payload) { return LZString.compressToEncodedURIComponent(publicJson(payload)) }

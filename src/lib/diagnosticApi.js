@@ -1,4 +1,4 @@
-import { bySubject, copy, data, newId, required } from './db.js'
+import { bySubject, copy, data, newId, required, persistStudyState } from './db.js'
 import { grade } from './practiceApi.js'
 import { localDay } from '../core/store.js'
 
@@ -30,6 +30,7 @@ export async function submitDiagnosticPaper({ paperId, answers = {}, durationSec
     score: Math.round(100 * correctCount / details.length), correctCount, totalCount: details.length,
     durationSec, topicMastery: mastery, details, createdAt: new Date().toISOString() }
   data.diagnosticAttempts.unshift(attempt)
+  persistStudyState()
   return copy(attempt)
 }
 export async function getDiagnosticAttempt(attemptId) {
@@ -62,6 +63,7 @@ export async function generateStudyPlan({ attemptId, subjectId, targetScore, exa
   const plan = { id: newId('plan'), subjectId, attemptId: attempt?.id ?? null, targetScore, examDate,
     weeklyHours, currentLevel, templateId: template.id, weeks, createdAt: now, updatedAt: now }
   data.studyPlans.unshift(plan)
+  persistStudyState()
   return copy(plan)
 }
 export async function getActiveStudyPlan(subjectId) { return copy(bySubject(data.studyPlans, subjectId)[0] ?? null) }
@@ -69,7 +71,13 @@ export async function togglePlanTask({ planId, weekNumber, taskId, completed }) 
   const plan = required(data.studyPlans, planId, '计划')
   const task = plan.weeks.find(w => w.weekNumber === weekNumber)?.tasks.find(t => t.id === taskId)
   if (!task || typeof completed !== 'boolean') throw new Error('任务或打卡状态无效。')
-  task.completed = completed
-  plan.updatedAt = new Date().toISOString()
+  if (task.completed !== completed) {
+    const day = localDay()
+    const dates = Array.isArray(task.checkedDates) ? task.checkedDates : []
+    task.checkedDates = completed ? [...new Set([...dates, day])] : dates.filter(date => date !== day)
+    task.completed = completed
+    plan.updatedAt = new Date().toISOString()
+    persistStudyState()
+  }
   return copy(plan)
 }

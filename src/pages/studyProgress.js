@@ -127,10 +127,16 @@ export async function mountProgressPage(el, { subjectId, on }) {
 
   paintDynamic()
 
-  on('click', '[data-week]', (_, target) => {
+  function selectWeek(target) {
     const n = Number(target.getAttribute('data-week'))
     if (!stats.some(s => s.weekNumber === n)) return
     selected = n
     paintDynamic()
+  }
+  on('click', '[data-week]', (_, target) => selectWeek(target))
+  on('keydown', 'g[data-week]', (event, target) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    selectWeek(target)
   })
 }

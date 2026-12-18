@@ -4,7 +4,7 @@ import { mountWrongBookPage } from './pages/wrongBook.js'
 import { mountDiagnosticPage } from './pages/diagnostic.js'
 import { mountReportPage } from './pages/report.js'
 import { mountPlanPage } from './pages/plan.js'
-import { mountProgressPage } from './pages/progress.js'
+import { mountProgressPage } from './pages/studyProgress.js'
 import { mountUploadPage } from './pages/upload.js'
 import { mountSettingsPage } from './pages/settings.js'
 
