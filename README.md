@@ -8,6 +8,6 @@
 - [数据实体与公开接口](docs/DATA_CONTRACT.md)
 - [固定组分支、PR 与保护规则](docs/GIT_WORKFLOW.md)
 
-当前为 D1–D5 mock：题目和演示记录保存在当前页面会话的内存中，刷新恢复 seed。需保留现场时在设置页导出 JSON，刷新后导入。轻量偏好使用本机 localStorage。模型连接测试和增强接口提供显式 mock 反馈及本地规则结果。
+当前为 mock 数据层。诊断记录、学习计划及打卡状态临时通过数据层写入本地缓存，其他业务数据仍使用内存，刷新后恢复对应 seed。G2 接入 IndexedDB 时统一迁移。需保留现场时在设置页导出 JSON，刷新后导入。轻量偏好使用本机 localStorage。模型连接测试和增强接口提供显式 mock 反馈及本地规则结果。
 
 题库使用数学联调样例，主学科仍由 G0 在 D2 决定。G1 可按 `content/questions.template.csv` 准备正式内容。G2 后续在 `src/lib/` 内接入 IndexedDB，页面统一从 `src/lib/index.js` 导入。项目根目录的较早草案留作参考，接口和分支以 `docs/` 三份约定为准。
