@@ -746,11 +746,16 @@ async function processQueue() {
     session.activeJob = null
     session.activeController = null
     withActiveView(v => {
+      if (session.runTotalCount === 1 && !session.runHadRejections && lastItem?.status === 'done' && lastItem.materialId) {
+        session.queue.length = 0
+        session.runTotalCount = 0
+        v.renderQueue()
+        v.renderParsing()
+        v.navigate('/upload', { materialId: lastItem.materialId })
+        return
+      }
       v.renderQueue()
       v.renderParsing()
-      if (session.runTotalCount === 1 && !session.runHadRejections && lastItem?.status === 'done' && lastItem.materialId) {
-        v.navigate('/upload', { materialId: lastItem.materialId })
-      }
     })
   }
 }
@@ -793,19 +798,19 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
           <input class="c1-sr-only" type="file" data-c1-file-input multiple accept=".pdf,.docx,.pptx,.csv,.txt">
         </label>
       </div>
-      <div data-c1-rejections aria-live="assertive">${renderRejectionBox(session.rejections)}</div>
+      <div data-c1-rejections aria-live="assertive"></div>
     </section>
 
-    <div data-c2-parsing aria-live="polite">${renderParsingSection(session.activeJob, session.failedJob)}</div>
-    <div data-c1-queue aria-live="polite">${renderQueueSection(session.queue, session.processing)}</div>
-    <div data-c1-recent>${renderRecentSection(materials, selected?.id)}</div>
+    <div data-c2-parsing aria-live="polite"></div>
+    <div data-c1-queue aria-live="polite"></div>
+    <div data-c1-recent></div>
     <div data-c1-focus>${renderSelectedFocusSection(selected)}</div>
 
     <section class="c1-card" aria-label="手动粘贴正文">
       <form class="c1-paste-form" data-c1-paste-form>
         <fieldset>
           <legend>手动粘贴正文（兜底入口）</legend>
-          <div data-c2-paste-hint>${renderPasteHint(session.pasteTitleHint)}</div>
+          <div data-c2-paste-hint></div>
           <label>当资料为扫描件或想快速分析文本时，可直接粘贴正文
             <textarea name="text" rows="4" placeholder="粘贴课件提纲、章节正文或复习笔记…"></textarea>
           </label>
@@ -848,6 +853,11 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
     },
   }
   activeView = view
+  view.renderRejections()
+  view.renderParsing()
+  view.renderQueue()
+  view.renderRecent()
+  view.renderPasteHint()
 
   function setDragHighlight(active) {
     if (view.disposed) return
