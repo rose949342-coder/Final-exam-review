@@ -1,4 +1,4 @@
-import { listMaterials, getMaterialFocus, parseAndAnalyzeMaterial } from '../lib/index.js'
+import { listMaterials, getMaterialFocus, parseAndAnalyzeMaterial, enhanceMaterialSummary } from '../lib/index.js'
 import { escapeHtml as e } from '../core/dom.js'
 import { renderEmptyState } from '../components/states.js'
 
@@ -7,6 +7,9 @@ export const MAX_FILE_BYTES = 30 * 1024 * 1024
 export const RECENT_LIMIT = 5
 export const PARSE_PHASES = Object.freeze(['read', 'extract', 'analyze', 'done'])
 export const STALL_WARNING_MS = 3000
+export const PAGE_CHIP_LIMIT = 3
+export const PRACTICE_LIMIT = 10
+export const PASTE_MIN_CHARS = 200
 
 const DISALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/']
 const DISALLOWED_MIMES = new Set([
@@ -190,6 +193,113 @@ export function formatPhaseLabel(progress = {}) {
  */
 export function isScanLikeError(message) {
   return /未找到可复制的文字|扫描|无文字|粘贴可复制的文字/i.test(String(message ?? ''))
+}
+
+/**
+ * Normalize a focus score to the 0-100 range used for bars and ordering.
+ * @param {object | null | undefined} item
+ * @returns {number}
+ */
+export function getFocusScore(item) {
+  const value = Number(item?.score)
+  if (!Number.isFinite(value)) return 0
+  return Math.min(100, Math.max(0, Math.round(value)))
+}
+
+/**
+ * Sort focus items by score descending, keeping the original order for ties.
+ * @param {Array<object> | null | undefined} items
+ * @returns {Array<object>}
+ */
+export function sortFocusItems(items) {
+  if (!Array.isArray(items)) return []
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => getFocusScore(b.item) - getFocusScore(a.item) || a.index - b.index)
+    .map(entry => entry.item)
+}
+
+/**
+ * Split source pages into at most `limit` visible chips plus a hidden count.
+ * @param {Array<number | string> | null | undefined} sourcePages
+ * @param {number} [limit=3]
+ * @returns {{ visible: number[], hiddenCount: number, all: number[] }}
+ */
+export function getSourcePageChips(sourcePages, limit = PAGE_CHIP_LIMIT) {
+  const pages = (Array.isArray(sourcePages) ? sourcePages : [])
+    .map(page => Number(page))
+    .filter(page => Number.isInteger(page) && page >= 1)
+  const unique = [...new Set(pages)].sort((a, b) => a - b)
+  const safeLimit = Math.max(0, Math.floor(Number(limit) || 0))
+  const visible = unique.slice(0, safeLimit)
+  return { visible, hiddenCount: unique.length - visible.length, all: unique }
+}
+
+/**
+ * Build the practice link for one focus item. The current A-line route still
+ * needs the /:topicId path segment, so it is kept alongside the 4 contracted
+ * query parameters (subjectId / pointIds / limit / from).
+ * @param {object | null | undefined} material
+ * @param {object | null | undefined} focusItem
+ * @param {number} [limit=10]
+ * @returns {string}
+ */
+export function buildPracticeHref(material, focusItem, limit = PRACTICE_LIMIT) {
+  const explicit = Array.isArray(focusItem?.pointIds)
+    ? focusItem.pointIds.filter(Boolean)
+    : typeof focusItem?.pointIds === 'string' && focusItem.pointIds
+      ? [focusItem.pointIds]
+      : []
+  const pointIds = explicit.length ? explicit : (focusItem?.matchedTopicId ? [focusItem.matchedTopicId] : [])
+  const topicId = pointIds[0]
+  if (!topicId) return ''
+  const params = new URLSearchParams({
+    subjectId: material?.subjectId || '',
+    pointIds: pointIds.join(','),
+    limit: String(limit),
+    from: `doc:${material?.id || ''}`,
+  })
+  return `#/practice/${encodeURIComponent(topicId)}?${params.toString()}`
+}
+
+/**
+ * The AI button is only rendered when the browser has a user-provided key.
+ * @param {{ apiKey?: string } | null | undefined} llmConfig
+ * @returns {boolean}
+ */
+export function canUseMaterialAi(llmConfig) {
+  return Boolean(llmConfig?.apiKey)
+}
+
+/**
+ * Count pasted characters after trimming surrounding whitespace. Newlines
+ * inside the text are preserved and count as characters.
+ * @param {string} text
+ * @returns {number}
+ */
+export function countPasteChars(text) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').trim().length
+}
+
+/**
+ * @param {string} text
+ * @param {number} [minChars=200]
+ * @returns {number} remaining characters, 0 when the minimum is met
+ */
+export function getPasteShortfall(text, minChars = PASTE_MIN_CHARS) {
+  return Math.max(0, minChars - countPasteChars(text))
+}
+
+function describeAiFallback(reason) {
+  const labels = {
+    missing_key: '未填写 API Key，已使用本地规则结果。',
+    disabled: '模型增强未启用，已使用本地规则结果。',
+    offline: '当前离线，已使用本地规则结果。',
+    daily_limit: '今日模型调用次数已达上限，已使用本地规则结果。',
+    mock_mode: '当前为演示模式，已使用本地规则结果。',
+    format_error: '模型返回格式异常，已使用本地规则结果。',
+  }
+  return labels[reason] || (reason ? `已退回本地规则结果（${reason}）。` : '')
 }
 
 /**
@@ -486,13 +596,61 @@ function renderScopedStyles() {
 .c1-focus-item h3 { margin-top: 0; }
 .c1-paste-form { max-width: none; }
 .c1-paste-form textarea { max-width: 100%; }
+.c3-page { display: grid; gap: 1.25rem; }
+.c3-crumb { margin: 0 0 .2rem; font-size: .85rem; color: var(--muted); }
+.c3-crumb a { color: var(--teal); }
+.c3-head-main { min-width: 0; }
+.c3-title { margin: 0; font-size: 1.35rem; }
+.c3-meta { margin: .25rem 0 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.c3-head-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.c3-ai-result { margin: 0 0 .85rem; }
+.c3-ai-block { border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius); padding: .75rem .9rem; }
+.c3-ai-block h2 { margin: 0 0 .35rem; font-size: 1rem; }
+.c3-ai-block ul { margin: .35rem 0 0; padding-left: 1.2rem; }
+.c3-focus-list { display: grid; gap: .85rem; }
+.c3-focus-item { display: grid; gap: .55rem; padding: .95rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); min-width: 0; }
+.c3-focus-top { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.c3-focus-top h3 { margin: 0; font-size: 1.05rem; }
+.c3-weight-value { color: var(--teal); font-weight: 700; white-space: nowrap; }
+.c3-weight-row { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.c3-weight-label { flex: 0 0 auto; font-size: .8rem; color: var(--muted); }
+.c3-weight-track { flex: 1 1 auto; height: 10px; min-width: 4rem; border: 1px solid var(--line); border-radius: 999px; background: var(--wash); overflow: hidden; }
+.c3-weight-fill { display: block; height: 100%; background: var(--teal); border-radius: 999px; }
+.c3-focus-meta { margin: 0; font-size: .84rem; color: var(--muted); overflow-wrap: anywhere; }
+.c3-source-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.c3-source-label { font-size: .8rem; color: var(--muted); }
+.c3-chip { background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: .12rem .55rem; border-radius: 999px; font-size: .78rem; line-height: 1.5; cursor: pointer; }
+.c3-chip:hover { border-color: var(--teal); color: var(--teal); }
+.c3-chip[aria-expanded="true"] { border-color: var(--teal); background: var(--wash); color: var(--teal); }
+.c3-chip--more { font-weight: 700; }
+.c3-snippet { border-left: 3px solid var(--teal); background: #fff; padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0; }
+.c3-snippet-title { margin: 0 0 .25rem; font-size: .82rem; font-weight: 700; color: var(--ink); }
+.c3-snippet-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; color: var(--ink); }
+.c3-snippet-pages { margin: .35rem 0 0; font-size: .78rem; color: var(--muted); }
+.c3-snippet-empty { margin: 0; font-size: .85rem; color: var(--muted); }
+.c3-focus-actions { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
+.c3-empty-actions { margin-top: .6rem; }
+.c1-page.is-paste-mode [data-c1-upload],
+.c1-page.is-paste-mode [data-c2-parsing],
+.c1-page.is-paste-mode [data-c1-queue],
+.c1-page.is-paste-mode [data-c1-recent] { display: none; }
+.c4-paste-form { max-width: none; }
+.c4-textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 11rem; max-width: 100%; line-height: 1.55; white-space: pre-wrap; resize: vertical; }
+.c4-paste-actions { align-items: center; }
+.c4-paste-submit:disabled { cursor: not-allowed; }
+.c4-help { margin: .35rem 0 0; font-size: .82rem; }
 @media (max-width: 768px) {
   .c1-card { padding: .9rem; }
   .c1-dropzone { padding: 1.4rem .85rem; }
   .c1-queue-item, .c1-recent-link { align-items: flex-start; }
+  .c3-focus-item { padding: .85rem; }
 }
 @media (max-width: 520px) {
   .c2-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .c3-head-actions { width: 100%; }
+  .c3-weight-row { align-items: flex-start; flex-direction: column; gap: .2rem; }
+  .c3-weight-track { width: 100%; }
+  .c4-textarea { min-height: 14rem; }
 }
 </style>`
 }
@@ -550,7 +708,7 @@ function renderParsingSection(activeJob, failedJob) {
         </div>
       </div>
       <p class="c2-error-msg">${e(failedJob.error)}</p>
-      ${failedJob.isScanLike ? '<p class="c2-scan-tip">该文件可能是扫描件或纯图片页面，建议直接改用下方手动粘贴正文入口继续分析。</p>' : ''}
+      ${failedJob.isScanLike ? '<p class="c2-scan-tip">该文件可能是扫描件或纯图片页面，建议直接改用粘贴正文入口继续分析。</p>' : ''}
       <div class="c2-exits">
         <button type="button" data-c2-retry="${e(failedJob.id)}">重试</button>
         <button type="button" class="secondary" data-c2-use-paste="${e(failedJob.name)}">改用粘贴</button>
@@ -633,23 +791,91 @@ function renderRecentSection(materials, selectedId) {
   </section>`
 }
 
-function renderSelectedFocusSection(selected) {
-  if (!selected) return ''
-  const useSegmentLabel = selected.format === 'docx' || selected.format === 'txt' || selected.format === 'csv'
-  const itemsHtml = selected.focusItems.length
-    ? `<div class="c1-focus-grid">${selected.focusItems.map(item => `<article class="c1-focus-item">
-        <h3>${e(item.keyword)}</h3>
-        <p>${e(item.snippet)}</p>
-        <p class="muted">${useSegmentLabel ? '文本分段 ' : '来源页 '}${e((item.sourcePages || []).join('、'))}</p>
-        ${item.matchedTopicId ? `<a href="#/practice/${encodeURIComponent(item.matchedTopicId)}">练习这个知识点</a>` : ''}
-      </article>`).join('')}</div>`
-    : renderEmptyState('没有匹配到知识点，可以补充章节标题或正文后再试。')
+function getSourceUnit(format) {
+  return ['docx', 'csv', 'txt'].includes(String(format || '').toLowerCase()) ? '段' : '页'
+}
 
-  return `<section class="c1-card" aria-label="重点清单">
-    <div class="c1-card-head">
-      <h2>${e(selected.title)}</h2>
-      <a class="button secondary" href="#/upload">收起清单</a>
+function renderFocusItem(item, index, material, sourceUnit) {
+  const score = getFocusScore(item)
+  const chips = getSourcePageChips(item?.sourcePages)
+  const href = buildPracticeHref(material, item)
+  const keyword = item?.keyword || item?.matchedTopicName || `重点 ${index + 1}`
+  const matchedTopicName = item?.matchedTopicName || item?.keyword || ''
+  const snippet = String(item?.snippet ?? '')
+  const pagesLabel = chips.all.map(page => `第 ${page} ${sourceUnit}`).join('、')
+  const chipsHtml = chips.visible.length
+    ? chips.visible.map(page => `<button type="button" class="c3-chip" data-c3-toggle="${index}" aria-expanded="false" aria-controls="c3-snippet-${index}">第 ${page} ${e(sourceUnit)}</button>`).join('')
+      + (chips.hiddenCount > 0
+        ? `<button type="button" class="c3-chip c3-chip--more" data-c3-toggle="${index}" aria-expanded="false" aria-controls="c3-snippet-${index}">+${chips.hiddenCount}</button>`
+        : '')
+    : `<span class="muted">未标注来源${e(sourceUnit)}</span>`
+
+  return `<article class="c3-focus-item" data-c3-focus-item>
+    <div class="c3-focus-top">
+      <h3>${e(keyword)}</h3>
+      <span class="c3-weight-value">重点度 ${score}</span>
     </div>
+    <div class="c3-weight-row">
+      <span class="c3-weight-label">权重</span>
+      <div class="c3-weight-track" role="img" aria-label="${e(keyword)} 重点度 ${score}">
+        <span class="c3-weight-fill" style="width: ${score}%"></span>
+      </div>
+    </div>
+    <p class="c3-focus-meta">命中 ${e(String(item?.hitCount ?? 0))} 次${matchedTopicName ? ` · 关联知识点：${e(matchedTopicName)}` : ''}</p>
+    <div class="c3-source-row">
+      <span class="c3-source-label">来源${e(sourceUnit)}</span>
+      ${chipsHtml}
+    </div>
+    <div class="c3-snippet" id="c3-snippet-${index}" data-c3-snippet hidden>
+      <p class="c3-snippet-title">原文片段</p>
+      ${snippet.trim()
+        ? `<p class="c3-snippet-text">${e(snippet)}</p>`
+        : '<p class="c3-snippet-empty">这份资料没有保存可展示的原文片段。</p>'}
+      ${chips.all.length > 1 || chips.hiddenCount > 0
+        ? `<p class="c3-snippet-pages">来源${e(sourceUnit)}：${e(pagesLabel)}</p>`
+        : ''}
+    </div>
+    <div class="c3-focus-actions">
+      ${href ? `<a class="button" href="${e(href)}" data-c3-practice>去练习</a>` : '<span class="muted">暂无可关联的练习</span>'}
+    </div>
+  </article>`
+}
+
+export function renderMaterialFocusPage(material, { hasApiKey = false } = {}) {
+  if (!material) return ''
+  const items = sortFocusItems(material.focusItems)
+  const sourceUnit = getSourceUnit(material.format)
+  const sourcePhrase = sourceUnit === '页' ? '页码' : '分段'
+  const title = material.title || '未命名资料'
+  const formatLabel = String(material.format || '').toUpperCase() || '文本'
+  const pageCountValue = Number(material.pageCount)
+  const pageCount = Number.isFinite(pageCountValue) ? pageCountValue : 0
+  const countLabel = items.length ? `${items.length} 条重点` : '暂无重点'
+  const itemsHtml = items.length
+    ? `<div class="c3-focus-list">${items.map((item, index) => renderFocusItem(item, index, material, sourceUnit)).join('')}</div>`
+    : `${renderEmptyState('这份资料没有匹配到考察重点。可以换一份文件，或回到首页切换学科后再试。')}
+      <div class="actions c3-empty-actions">
+        <a class="button" href="#/upload">换一份文件</a>
+        <a class="button secondary" href="#/">返回首页</a>
+      </div>`
+
+  return `<div class="c1-head">
+    <p class="c3-crumb"><a href="#/upload">资料重点</a> / 重点清单</p>
+    <h1>重点清单</h1>
+    <p class="c1-sub">${e(title)} · ${e(formatLabel)} · ${e(String(pageCount))} ${e(sourceUnit)} · ${e(countLabel)}</p>
+  </div>
+  <section class="c1-card c3-panel" data-c3-panel aria-label="重点清单">
+    <div class="c1-card-head c3-head">
+      <div class="c3-head-main">
+        <h2 class="c3-title">考察重点</h2>
+        <p class="c3-meta">按重点度从高到低排列；点击${e(sourcePhrase)}可查看原文片段。</p>
+      </div>
+      <div class="c3-head-actions">
+        ${hasApiKey && items.length ? '<button type="button" data-c3-ai>AI 归纳重点</button>' : ''}
+        <a class="button secondary" href="#/upload">返回上传</a>
+      </div>
+    </div>
+    <div class="c3-ai-result" data-c3-ai-result aria-live="polite"></div>
     ${itemsHtml}
   </section>`
 }
@@ -761,6 +987,65 @@ async function processQueue() {
 }
 
 export async function mountUploadPage(el, { subjectId, match, on, navigate, store }) {
+  // C3 lives on /upload?materialId= and the task-doc alias /c/analysis/:docId.
+  const materialId = match.query?.materialId || match.params?.docId
+  if (materialId) {
+    const selected = await getMaterialFocus(materialId)
+    if (!selected) throw new Error('找不到这份资料，请重新选择。')
+    if (!session.processing) session.failedJob = null
+    const state = store?.getState?.()
+    const hasApiKey = canUseMaterialAi(state?.llmConfig)
+    el.innerHTML = `<div class="c3-page">
+      ${renderScopedStyles()}
+      ${renderMaterialFocusPage(selected, { hasApiKey })}
+    </div>`
+    let aiBusy = false
+
+    on('click', '[data-c3-toggle]', (event, button) => {
+      const item = button.closest?.('[data-c3-focus-item]')
+      const panel = item?.querySelector?.('[data-c3-snippet]')
+      if (!panel) return
+      const next = button.getAttribute('aria-expanded') !== 'true'
+      panel.hidden = !next
+      item.querySelectorAll?.('[data-c3-toggle]').forEach(chip => chip.setAttribute('aria-expanded', String(next)))
+    })
+
+    on('click', '[data-c3-ai]', async (event, button) => {
+      if (aiBusy) return
+      const current = store?.getState?.()
+      const llmConfig = current?.llmConfig
+      if (!canUseMaterialAi(llmConfig)) {
+        store?.showToast?.('请先在设置页填写 API Key。', 'warning')
+        return
+      }
+      const resultEl = el.querySelector('[data-c3-ai-result]')
+      aiBusy = true
+      button.disabled = true
+      if (resultEl) resultEl.innerHTML = '<p class="notice" role="status">正在生成重点归纳…</p>'
+      try {
+        const result = await enhanceMaterialSummary({ material: selected, llmConfig, llmUsage: current?.llmUsage })
+        if (resultEl) {
+          const isAi = result?.source === 'llm'
+          const highlights = Array.isArray(result?.highlights) ? result.highlights : []
+          const reason = isAi ? '' : describeAiFallback(result?.fallbackReason)
+          resultEl.innerHTML = `<div class="c3-ai-block"><h2>${isAi ? 'AI 归纳' : '规则归纳'}</h2>`
+            + (highlights.length
+              ? `<ul>${highlights.map(text => `<li>${e(text)}</li>`).join('')}</ul>`
+              : '<p class="notice">暂时没有可展示的归纳内容。</p>')
+            + (reason ? `<p class="muted">${e(reason)}</p>` : '')
+            + '</div>'
+        }
+      } catch (error) {
+        if (resultEl) resultEl.innerHTML = `<p class="notice error" role="alert">${e(error?.message || '重点归纳失败，请稍后重试。')}</p>`
+      } finally {
+        aiBusy = false
+        button.disabled = false
+      }
+    })
+    return
+  }
+
+  const pasteMode = match.path === '/c/paste' || ['1', 'true'].includes(String(match.query?.paste ?? ''))
   if (session.subjectId !== subjectId) {
     if (!session.processing) {
       session.activeController?.stop()
@@ -769,27 +1054,28 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
       session.subjectId = subjectId
     }
   }
+  if (pasteMode && match.query?.title) session.pasteTitleHint = String(match.query.title)
 
   let materials = await listMaterials(subjectId)
-  let selected = null
-  if (match.query.materialId) {
-    selected = await getMaterialFocus(match.query.materialId)
-    if (!selected) throw new Error('找不到这份资料，请重新选择。')
-    if (!session.processing) {
-      session.failedJob = null
-    }
-  }
+  const selected = null
 
   let dragDepth = 0
+  const pageTitle = pasteMode ? '粘贴正文' : '资料重点'
+  const pageSub = pasteMode
+    ? `粘贴课件或笔记正文（至少 ${PASTE_MIN_CHARS} 字），浏览器本地提取考察重点。`
+    : '拖入或选择复习资料（支持 PDF、DOCX、PPTX、CSV、TXT，单文件不超过 30 MB），浏览器本地解析并提取考察重点。'
+  const headerLink = pasteMode
+    ? '<a href="#/upload">返回上传页</a>'
+    : '<a href="#/c/paste">直接粘贴文本</a>'
 
-  el.innerHTML = `<div class="c1-page">
+  el.innerHTML = `<div class="c1-page${pasteMode ? ' is-paste-mode' : ''}">
     ${renderScopedStyles()}
     <div class="c1-head">
-      <h1>资料重点</h1>
-      <p class="c1-sub">拖入或选择复习资料（支持 PDF、DOCX、PPTX、CSV、TXT，单文件不超过 30 MB），浏览器本地解析并提取考察重点。</p>
+      <h1>${pageTitle}</h1>
+      <p class="c1-sub">${pageSub} ${headerLink}</p>
     </div>
 
-    <section class="c1-card" aria-label="上传资料">
+    <section class="c1-card" aria-label="上传资料" data-c1-upload>
       <div class="c1-dropzone" data-c1-dropzone>
         <p class="c1-drop-title" data-c1-drop-title>将课件或笔记拖到这里，或点击选择文件</p>
         <p class="c1-drop-hint">支持同时选择多个文件，系统将按顺序串行解析</p>
@@ -804,20 +1090,20 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
     <div data-c2-parsing aria-live="polite"></div>
     <div data-c1-queue aria-live="polite"></div>
     <div data-c1-recent></div>
-    <div data-c1-focus>${renderSelectedFocusSection(selected)}</div>
 
-    <section class="c1-card" aria-label="手动粘贴正文">
-      <form class="c1-paste-form" data-c1-paste-form>
+    <section class="c1-card c4-panel" aria-label="手动粘贴正文" id="c4-paste">
+      <form class="c1-paste-form c4-paste-form" data-c1-paste-form>
         <fieldset>
           <legend>手动粘贴正文（兜底入口）</legend>
           <div data-c2-paste-hint></div>
-          <label>当资料为扫描件或想快速分析文本时，可直接粘贴正文
-            <textarea name="text" rows="4" placeholder="粘贴课件提纲、章节正文或复习笔记…"></textarea>
-          </label>
-          <div class="actions">
-            <button type="submit">提取考点</button>
-            <span class="muted" data-c1-paste-status role="status"></span>
+          <label for="c4-paste-text">当资料为扫描件或想快速分析文本时，可直接粘贴正文</label>
+          <textarea id="c4-paste-text" class="c4-textarea" data-c4-textarea name="text" rows="10"
+            placeholder="粘贴课件提纲、章节正文或复习笔记…"></textarea>
+          <div class="actions c4-paste-actions">
+            <button type="submit" class="c4-paste-submit" disabled>提取考点</button>
+            <span class="muted" data-c4-paste-status data-c1-paste-status role="status" aria-live="polite">还差 ${PASTE_MIN_CHARS} 字</span>
           </div>
+          <p class="c4-help muted">至少输入 ${PASTE_MIN_CHARS} 字；换行会原样保留，提交后使用与上传相同的本地解析流程。</p>
         </fieldset>
       </form>
     </section>
@@ -1020,8 +1306,14 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
   on('click', '[data-c1-retry]', (_, button) => retryItem(button.dataset.c1Retry))
   on('click', '[data-c2-retry]', (_, button) => retryItem(button.dataset.c2Retry))
 
-  on('click', '[data-c1-focus-paste]', (_, button) => focusPasteFallback(button.dataset.c1FocusPaste))
-  on('click', '[data-c2-use-paste]', (_, button) => focusPasteFallback(button.dataset.c2UsePaste))
+  on('click', '[data-c1-focus-paste]', (_, button) => {
+    focusPasteFallback(button.dataset.c1FocusPaste)
+    navigate('/c/paste', { title: button.dataset.c1FocusPaste })
+  })
+  on('click', '[data-c2-use-paste]', (_, button) => {
+    focusPasteFallback(button.dataset.c2UsePaste)
+    navigate('/c/paste', { title: button.dataset.c2UsePaste })
+  })
 
   on('click', '[data-c2-back-upload]', () => {
     session.failedJob = null
@@ -1038,15 +1330,37 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
   })
 
   let pasteBusy = false
+  function syncPasteForm(form) {
+    if (!form) return
+    const textarea = form.querySelector('[data-c4-textarea]')
+    const button = form.querySelector('button[type=submit]')
+    const status = form.querySelector('[data-c4-paste-status]')
+    if (!textarea || !button || !status) return
+    const count = countPasteChars(textarea.value)
+    const missing = Math.max(0, PASTE_MIN_CHARS - count)
+    button.disabled = pasteBusy || missing > 0
+    if (!pasteBusy) status.textContent = missing > 0 ? `还差 ${missing} 字` : `已输入 ${count} 字`
+  }
+
+  on('input', '[data-c4-textarea]', (event, textarea) => {
+    syncPasteForm(textarea.form || textarea.closest?.('form'))
+  })
+
   on('submit', '[data-c1-paste-form]', async (event, form) => {
     event.preventDefault()
     if (pasteBusy) return
     const rawText = String(new FormData(form).get('text') ?? '')
+    const missing = getPasteShortfall(rawText)
     const button = form.querySelector('button[type=submit]')
-    const status = form.querySelector('[data-c1-paste-status]')
+    const status = form.querySelector('[data-c4-paste-status]')
+    if (missing > 0) {
+      if (button) button.disabled = true
+      if (status) status.textContent = `还差 ${missing} 字`
+      return
+    }
     pasteBusy = true
-    button.disabled = true
-    status.textContent = '正在本地解析…'
+    if (button) button.disabled = true
+    if (status) status.textContent = '正在本地解析…'
     try {
       const result = await parseAndAnalyzeMaterial({
         subjectId,
@@ -1058,12 +1372,11 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
       if (!view.disposed) navigate('/upload', { materialId: result.id })
     } finally {
       pasteBusy = false
-      if (!view.disposed) {
-        button.disabled = false
-        status.textContent = ''
-      }
+      if (!view.disposed) syncPasteForm(form)
     }
   })
+
+  if (pasteMode) focusPasteFallback()
 
   return () => {
     view.disposed = true
