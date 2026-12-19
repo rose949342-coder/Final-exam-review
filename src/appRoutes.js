@@ -19,6 +19,8 @@ export const routes = [
   ['/plan', '学习计划', mountPlanPage],
   ['/progress', '学习进度', mountProgressPage],
   ['/upload', '资料重点', mountUploadPage],
+  ['/c/analysis/:docId', '重点清单', mountUploadPage],
+  ['/c/paste', '粘贴正文', mountUploadPage],
   ['/settings', '演示设置', mountSettingsPage],
   ['*', '未找到页面', el => {
     el.innerHTML = '<h1>没有找到这个页面</h1><a href="#/">回到手册首页</a>'
