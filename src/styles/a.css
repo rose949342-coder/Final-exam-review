@@ -64,7 +64,7 @@
   padding: 1.4rem;
   background: var(--wash);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius
 }
 .a-score { display: flex; flex-direction: column; align-items: center; gap: .4rem; }
 .a-score-ring { position: relative; width: 124px; height: 124px; }
@@ -283,3 +283,17 @@
 @media (prefers-reduced-motion: reduce) {
   .a-point-fill, .a-q-chev, .a-q-body { animation: none; transition: none; }
 }
+/* A5 错题本：按知识点查看与折叠错题 */
+.a-wrong-groups { margin-top: 1.2rem; }
+.a-wrong-group { margin: .75rem 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.a-wrong-group > summary { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .85rem 1rem; color: var(--ink); font-weight: 700; }
+.a-wrong-group > summary::before { content: '▶'; flex: none; color: var(--teal); font-size: .75rem; }
+.a-wrong-group[open] > summary::before { content: '▼'; }
+.a-wrong-group > summary > span:first-of-type { flex: 1; min-width: 0; }
+.a-wrong-group-count { flex: none; color: var(--muted); font-size: .88rem; font-weight: 400; }
+.a-wrong-list { list-style: none; margin: 0; padding: 0 .8rem .8rem; }
+.a-wrong-item { padding: .8rem .25rem; border-top: 1px solid var(--line); }
+.a-wrong-question-row { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
+.a-wrong-stem { flex: 1; min-width: 0; margin: 0 0 .4rem; color: var(--ink); white-space: pre-wrap; }
+.a-wrong-meta { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; color: var(--muted); font-size: .88rem; }
+.a-wrong-practice { flex: none; white-space: nowrap; font-weight: 600; }

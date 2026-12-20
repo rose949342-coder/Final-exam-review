@@ -5,12 +5,15 @@ import { answerField, answerValue } from './forms.js'
 import { readProgress, writeProgress, clearProgress, scopeKey } from './progress.js'
 
 export async function mountPracticePage(el, { match, subjectId, on }) {
-  const { type, year, mode } = match.query
+   const { type, year, mode } = match.query
+  const questionId = match.query.questionId
   const topicId = match.params.topicId || match.query.topicId
   const retry = mode === 'wrong'
-  const scope = scopeKey({ subjectId, topicId, type, year, mode: retry ? 'wrong_retry' : 'practice' })
+  const scope = scopeKey({ subjectId, topicId: questionId || topicId, type, year, mode: retry ? 'wrong_retry' : 'practice' })
 
-  const questions = retry
+  const questions = questionId && retry
+    ? (await listWrongQuestions({ subjectId, onlyActive: true })).filter(row => row.questionId === questionId).map(row => row.question)
+    : retry
     ? (await listWrongQuestions({ subjectId, topicId })).map(row => row.question)
     : await listQuestions({ subjectId, topicId, year, type })
 
