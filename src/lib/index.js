@@ -1,5 +1,5 @@
 export { initDataLayer, listSubjects, getTopicTree } from './subjectApi.js'
-export { listQuestions, submitAnswer, listWrongQuestions, getWrongBookStats } from './practiceApi.js'
+export { listQuestions, submitAnswer, listWrongQuestions, removeWrongQuestion, getWrongBookStats } from './practiceApi.js'
 export { listDiagnosticPapers, getDiagnosticPaper, submitDiagnosticPaper, getDiagnosticAttempt,
   generateStudyPlan, getActiveStudyPlan, togglePlanTask } from './diagnosticApi.js'
 export { parseAndAnalyzeMaterial, listMaterials, getMaterialFocus } from './materialApi.js'

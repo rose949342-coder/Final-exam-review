@@ -47,6 +47,14 @@ export async function listWrongQuestions({ subjectId, topicId, onlyActive = true
     .filter(row => (!topicId || row.topicId === topicId) && (!onlyActive || row.status === 'active'))
     .map(row => ({ ...row, question: required(data.questions, row.questionId, '错题') })))
 }
+// 手动移出只影响当前学科的待重练项，保留 practiceRecords 和已掌握记录。
+export async function removeWrongQuestion({ subjectId, questionId }) {
+  const index = data.wrongBook.findIndex(row => row.subjectId === subjectId
+    && row.questionId === questionId && row.status === 'active')
+  if (index === -1) throw new Error('这道题已不在待重练列表中，请重新打开错题本。')
+  data.wrongBook.splice(index, 1)
+}
+
 export async function getWrongBookStats(subjectId) {
   const list = bySubject(data.wrongBook, subjectId)
   const masteredCount = list.filter(row => row.status === 'mastered').length
