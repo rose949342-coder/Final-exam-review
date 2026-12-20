@@ -5,6 +5,8 @@ import { renderEmptyState } from '../components/states.js'
 export const ALLOWED_FORMATS = Object.freeze(['pdf', 'docx', 'pptx', 'csv', 'txt'])
 export const MAX_FILE_BYTES = 30 * 1024 * 1024
 export const RECENT_LIMIT = 5
+export const PARSE_PHASES = Object.freeze(['read', 'extract', 'analyze', 'done'])
+export const STALL_WARNING_MS = 3000
 
 const DISALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/']
 const DISALLOWED_MIMES = new Set([
@@ -12,6 +14,13 @@ const DISALLOWED_MIMES = new Set([
   'application/x-dosexec',
   'application/x-executable',
 ])
+
+const PHASE_DEFAULT_PERCENT = Object.freeze({
+  read: 5,
+  extract: 35,
+  analyze: 88,
+  done: 100,
+})
 
 /**
  * Extract lowercase extension without leading dot; returns '' when absent.
@@ -123,6 +132,192 @@ export function getRecentMaterials(materials, limit = RECENT_LIMIT) {
     .map(entry => entry.item)
 }
 
+/**
+ * Normalize raw progress callback payload into one of the 4 contracted phases.
+ * @param {{ phase?: string, percent?: number, page?: number | null, total?: number | null }} [payload]
+ * @returns {{ phase: 'read' | 'extract' | 'analyze' | 'done', percent: number, page: number | null, total: number | null }}
+ */
+export function normalizeProgress(payload = {}) {
+  const rawPhase = typeof payload?.phase === 'string' ? payload.phase.trim().toLowerCase() : ''
+  const hasValidPhase = PARSE_PHASES.includes(rawPhase)
+  const rawPercent = payload?.percent
+  const hasPercent = rawPercent !== null && rawPercent !== undefined && rawPercent !== '' && Number.isFinite(Number(rawPercent))
+
+  let percent = hasPercent ? Math.max(0, Math.min(100, Math.round(Number(rawPercent)))) : null
+  let phase = hasValidPhase ? rawPhase : ''
+
+  if (!phase) {
+    const p = percent ?? 0
+    if (p >= 100) phase = 'done'
+    else if (p >= 85) phase = 'analyze'
+    else if (p >= 15) phase = 'extract'
+    else phase = 'read'
+  }
+
+  if (percent === null) {
+    percent = PHASE_DEFAULT_PERCENT[phase]
+  }
+
+  const rawPage = Number(payload?.page)
+  const rawTotal = Number(payload?.total)
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : null
+  const total = Number.isFinite(rawTotal) && rawTotal >= 1 ? Math.floor(rawTotal) : null
+
+  return { phase, percent, page, total }
+}
+
+/**
+ * Format the contracted 4-phase progress status text.
+ * @param {{ phase?: string, page?: number | null, total?: number | null }} [progress]
+ * @returns {string}
+ */
+export function formatPhaseLabel(progress = {}) {
+  const phase = PARSE_PHASES.includes(progress?.phase) ? progress.phase : 'read'
+  if (phase === 'read') return '读取文件…'
+  if (phase === 'extract') {
+    const page = progress?.page || 1
+    const total = progress?.total
+    return total ? `提取第 ${page} / ${total} 页` : `提取第 ${page} 页`
+  }
+  if (phase === 'analyze') return '计算重点…'
+  return '完成'
+}
+
+/**
+ * Detect whether an error message likely comes from a scanned or text-empty document.
+ * @param {string} message
+ * @returns {boolean}
+ */
+export function isScanLikeError(message) {
+  return /未找到可复制的文字|扫描|无文字|粘贴可复制的文字/i.test(String(message ?? ''))
+}
+
+/**
+ * Create a dual-mode progress & 3-second stall controller for one parse job.
+ * Supports real `onProgress` updates when available, and local 4-phase progression otherwise.
+ * @param {{ onUpdate?: (snapshot: object) => void, stallMs?: number }} [options]
+ */
+export function createProgressController({ onUpdate, stallMs = STALL_WARNING_MS } = {}) {
+  let stopped = false
+  let receivedRealProgress = false
+  let stallTimer = null
+  const fallbackTimers = []
+  let state = { phase: 'read', percent: 5, page: 1, total: null, stalled: false }
+
+  function clearFallbackTimers() {
+    while (fallbackTimers.length) {
+      clearTimeout(fallbackTimers.pop())
+    }
+  }
+
+  function clearAllTimers() {
+    clearFallbackTimers()
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer)
+      stallTimer = null
+    }
+  }
+
+  function emit() {
+    if (stopped) return
+    onUpdate?.({ ...state })
+  }
+
+  function armStallTimer() {
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer)
+      stallTimer = null
+    }
+    if (stopped) return
+    stallTimer = setTimeout(() => {
+      if (stopped) return
+      if (!state.stalled) {
+        state = { ...state, stalled: true }
+        emit()
+      }
+    }, stallMs)
+  }
+
+  function advance(next) {
+    if (stopped) return
+    const changed =
+      next.phase !== state.phase ||
+      next.percent !== state.percent ||
+      next.page !== state.page ||
+      next.total !== state.total
+    if (!changed) return
+    state = { ...next, stalled: false }
+    armStallTimer()
+    emit()
+  }
+
+  armStallTimer()
+  fallbackTimers.push(
+    setTimeout(() => {
+      if (!receivedRealProgress) advance({ phase: 'extract', percent: 35, page: 1, total: null })
+    }, 120),
+    setTimeout(() => {
+      if (!receivedRealProgress) advance({ phase: 'analyze', percent: 88, page: 1, total: null })
+    }, 450)
+  )
+
+  return {
+    getSnapshot() {
+      return { ...state }
+    },
+    report(rawProgress) {
+      if (stopped) return
+      receivedRealProgress = true
+      clearFallbackTimers()
+      advance(normalizeProgress(rawProgress))
+    },
+    complete() {
+      if (stopped) return
+      clearAllTimers()
+      state = { phase: 'done', percent: 100, page: state.page, total: state.total, stalled: false }
+      onUpdate?.({ ...state })
+      stopped = true
+    },
+    stop() {
+      stopped = true
+      clearAllTimers()
+    },
+  }
+}
+
+function createEmptySession(subjectId = 'subj_primary') {
+  return {
+    subjectId,
+    processing: false,
+    runTotalCount: 0,
+    runHadRejections: false,
+    queueSeq: 0,
+    queue: [],
+    rejections: [],
+    activeJob: null,
+    failedJob: null,
+    pasteTitleHint: '',
+    activeController: null,
+  }
+}
+
+let session = createEmptySession()
+let activeView = null
+
+/**
+ * Reset module-level upload/parse session state (for deterministic unit tests).
+ */
+export function resetUploadSessionForTest() {
+  session.activeController?.stop()
+  session = createEmptySession()
+  activeView = null
+}
+
+function withActiveView(fn) {
+  if (!activeView || activeView.disposed || activeView.subjectId !== session.subjectId) return
+  fn(activeView)
+}
+
 function renderScopedStyles() {
   return `<style>
 .c1-page { display: grid; gap: 1.25rem; }
@@ -173,7 +368,7 @@ function renderScopedStyles() {
 .c1-rejects { margin-top: .85rem; padding: .75rem 1rem; border-radius: var(--radius); background: #f6e9df; color: #853600; border: 1px solid #e6c5ae; }
 .c1-rejects-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .35rem; font-weight: 700; }
 .c1-rejects ul { margin: 0; padding-left: 1.2rem; }
-.c1-rejects li { margin: .2rem 0; }
+.c1-rejects li { margin: .2rem 0; overflow-wrap: anywhere; }
 .c1-link-btn {
   background: transparent;
   border: 0;
@@ -182,6 +377,57 @@ function renderScopedStyles() {
   text-decoration: underline;
   font-size: .86rem;
 }
+.c2-panel { display: grid; gap: .8rem; border-left: 4px solid var(--teal); }
+.c2-panel--error { border-left-color: #853600; background: #fffaf6; }
+.c2-file-meta { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; min-width: 0; }
+.c2-percent { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--teal); }
+.c2-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.c2-bar-fill {
+  height: 100%;
+  background: var(--teal);
+  transition: width .2s ease;
+}
+.c2-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .45rem;
+}
+.c2-step {
+  font-size: .82rem;
+  padding: .35rem .5rem;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.c2-step.is-active { border-color: var(--teal); background: #d9efe7; color: var(--ink); font-weight: 700; }
+.c2-step.is-done { border-color: var(--teal); background: var(--wash); color: var(--teal); }
+.c2-phase-text { margin: 0; font-weight: 600; color: var(--ink); }
+.c2-stall {
+  margin: 0;
+  padding: .55rem .8rem;
+  border-radius: var(--radius);
+  background: #fdf3dc;
+  color: #7c4a03;
+  border: 1px solid #ead19a;
+  font-size: .9rem;
+}
+.c2-error-msg { margin: 0; color: #853600; font-weight: 600; overflow-wrap: anywhere; }
+.c2-scan-tip { margin: 0; font-size: .9rem; color: var(--muted); }
+.c2-exits { display: flex; flex-wrap: wrap; gap: .55rem; }
+.c2-paste-hint { margin: 0 0 .5rem; font-size: .88rem; color: var(--teal); font-weight: 600; }
 .c1-queue-list, .c1-recent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
 .c1-queue-item {
   display: flex;
@@ -245,6 +491,9 @@ function renderScopedStyles() {
   .c1-dropzone { padding: 1.4rem .85rem; }
   .c1-queue-item, .c1-recent-link { align-items: flex-start; }
 }
+@media (max-width: 520px) {
+  .c2-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 </style>`
 }
 
@@ -257,6 +506,60 @@ function renderRejectionBox(rejections) {
     </div>
     <ul>${rejections.map(item => `<li><strong>${e(item.name)}</strong>：${e(item.message)}</li>`).join('')}</ul>
   </div>`
+}
+
+function renderParsingSection(activeJob, failedJob) {
+  if (activeJob) {
+    const p = activeJob.progress || { phase: 'read', percent: 5, page: 1, total: null, stalled: false }
+    const activeIdx = Math.max(0, PARSE_PHASES.indexOf(p.phase))
+    const stepLabels = [
+      ['read', '读取'],
+      ['extract', p.phase === 'extract' ? formatPhaseLabel(p) : '提取第 N 页'],
+      ['analyze', '计算重点'],
+      ['done', '完成'],
+    ]
+    return `<section class="c1-card c2-panel" data-c2-state="parsing" aria-label="解析进度">
+      <div class="c1-card-head">
+        <div class="c2-file-meta">
+          <h2>正在解析：${e(activeJob.name)}</h2>
+          <span class="c1-tag">.${e(activeJob.format.toUpperCase())}</span>
+          <span class="muted">${e(formatFileSize(activeJob.size))}</span>
+        </div>
+        <span class="c2-percent" data-c2-percent>${p.percent}%</span>
+      </div>
+      <div class="c2-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.percent}">
+        <div class="c2-bar-fill" style="width: ${p.percent}%"></div>
+      </div>
+      <ol class="c2-steps">
+        ${stepLabels.map(([key, label], idx) => {
+          const cls = idx < activeIdx ? ' is-done' : idx === activeIdx ? ' is-active' : ''
+          return `<li class="c2-step${cls}" data-c2-step="${e(key)}">${e(label)}</li>`
+        }).join('')}
+      </ol>
+      <p class="c2-phase-text" data-c2-phase="${e(p.phase)}" role="status">${e(formatPhaseLabel(p))}</p>
+      ${p.stalled ? '<p class="c2-stall" data-c2-stall role="status">仍在解析，请勿关闭</p>' : ''}
+    </section>`
+  }
+
+  if (failedJob) {
+    return `<section class="c1-card c2-panel c2-panel--error" data-c2-state="error" role="alert" aria-label="解析失败处理">
+      <div class="c1-card-head">
+        <div class="c2-file-meta">
+          <h2>解析未能完成：${e(failedJob.name)}</h2>
+          <span class="c1-tag">.${e(failedJob.format.toUpperCase())}</span>
+        </div>
+      </div>
+      <p class="c2-error-msg">${e(failedJob.error)}</p>
+      ${failedJob.isScanLike ? '<p class="c2-scan-tip">该文件可能是扫描件或纯图片页面，建议直接改用下方手动粘贴正文入口继续分析。</p>' : ''}
+      <div class="c2-exits">
+        <button type="button" data-c2-retry="${e(failedJob.id)}">重试</button>
+        <button type="button" class="secondary" data-c2-use-paste="${e(failedJob.name)}">改用粘贴</button>
+        <button type="button" class="secondary" data-c2-back-upload>返回上传</button>
+      </div>
+    </section>`
+  }
+
+  return ''
 }
 
 function renderQueueSection(queue, processing) {
@@ -276,7 +579,7 @@ function renderQueueSection(queue, processing) {
     }
     if (item.status === 'error') {
       return `<button type="button" class="secondary" data-c1-retry="${e(item.id)}">重试</button>`
-        + '<button type="button" class="secondary" data-c1-focus-paste>改用粘贴</button>'
+        + `<button type="button" class="secondary" data-c1-focus-paste="${e(item.name)}">改用粘贴</button>`
     }
     return ''
   }
@@ -351,22 +654,133 @@ function renderSelectedFocusSection(selected) {
   </section>`
 }
 
+function renderPasteHint(pasteTitleHint) {
+  if (!pasteTitleHint) return ''
+  return `<p class="c2-paste-hint">当前关联文件名：${e(pasteTitleHint)}</p>`
+}
+
+async function processQueue() {
+  if (session.processing) return
+  session.processing = true
+  session.failedJob = null
+  let lastItem = null
+
+  withActiveView(v => {
+    v.renderQueue()
+    v.renderParsing()
+  })
+
+  try {
+    while (true) {
+      const nextItem = session.queue.find(item => item.status === 'waiting')
+      if (!nextItem) break
+      lastItem = nextItem
+      nextItem.status = 'parsing'
+      nextItem.error = ''
+      session.failedJob = null
+
+      const controller = createProgressController({
+        onUpdate(progress) {
+          if (session.activeJob && session.activeJob.id === nextItem.id) {
+            session.activeJob = { ...session.activeJob, progress }
+            withActiveView(v => v.renderParsing())
+          }
+        },
+      })
+      session.activeController = controller
+      session.activeJob = {
+        id: nextItem.id,
+        name: nextItem.name,
+        format: nextItem.format,
+        size: nextItem.size,
+        progress: controller.getSnapshot(),
+      }
+
+      withActiveView(v => {
+        v.renderQueue()
+        v.renderParsing()
+      })
+
+      // Yield a frame so "解析中…" and remaining "等待中" items paint before parsing starts.
+      await new Promise(resolve => requestAnimationFrame(resolve))
+
+      try {
+        const result = await parseAndAnalyzeMaterial({
+          subjectId: session.subjectId,
+          file: nextItem.file,
+          onProgress: progress => controller.report(progress),
+        })
+        controller.complete()
+        nextItem.status = 'done'
+        nextItem.materialId = result.id
+        nextItem.focusCount = Array.isArray(result.focusItems) ? result.focusItems.length : 0
+        session.activeJob = null
+        session.activeController = null
+
+        const latestMaterials = await listMaterials(session.subjectId)
+        withActiveView(v => v.renderRecent(latestMaterials))
+      } catch (err) {
+        controller.stop()
+        const errMsg = err?.message || '解析失败，请重试或改用粘贴。'
+        nextItem.status = 'error'
+        nextItem.error = errMsg
+        session.activeJob = null
+        session.activeController = null
+        session.failedJob = {
+          id: nextItem.id,
+          name: nextItem.name,
+          format: nextItem.format,
+          size: nextItem.size,
+          error: errMsg,
+          isScanLike: isScanLikeError(errMsg),
+        }
+      }
+
+      withActiveView(v => {
+        v.renderQueue()
+        v.renderParsing()
+      })
+    }
+  } finally {
+    session.processing = false
+    session.activeJob = null
+    session.activeController = null
+    withActiveView(v => {
+      if (session.runTotalCount === 1 && !session.runHadRejections && lastItem?.status === 'done' && lastItem.materialId) {
+        session.queue.length = 0
+        session.runTotalCount = 0
+        v.renderQueue()
+        v.renderParsing()
+        v.navigate('/upload', { materialId: lastItem.materialId })
+        return
+      }
+      v.renderQueue()
+      v.renderParsing()
+    })
+  }
+}
+
 export async function mountUploadPage(el, { subjectId, match, on, navigate, store }) {
+  if (session.subjectId !== subjectId) {
+    if (!session.processing) {
+      session.activeController?.stop()
+      session = createEmptySession(subjectId)
+    } else {
+      session.subjectId = subjectId
+    }
+  }
+
   let materials = await listMaterials(subjectId)
   let selected = null
   if (match.query.materialId) {
     selected = await getMaterialFocus(match.query.materialId)
     if (!selected) throw new Error('找不到这份资料，请重新选择。')
+    if (!session.processing) {
+      session.failedJob = null
+    }
   }
 
-  let disposed = false
   let dragDepth = 0
-  let processing = false
-  let runTotalCount = 0
-  let runHadRejections = false
-  let queueSeq = 0
-  const queue = []
-  let rejections = []
 
   el.innerHTML = `<div class="c1-page">
     ${renderScopedStyles()}
@@ -387,14 +801,16 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
       <div data-c1-rejections aria-live="assertive"></div>
     </section>
 
+    <div data-c2-parsing aria-live="polite"></div>
     <div data-c1-queue aria-live="polite"></div>
-    <div data-c1-recent>${renderRecentSection(materials, selected?.id)}</div>
+    <div data-c1-recent></div>
     <div data-c1-focus>${renderSelectedFocusSection(selected)}</div>
 
     <section class="c1-card" aria-label="手动粘贴正文">
       <form class="c1-paste-form" data-c1-paste-form>
         <fieldset>
           <legend>手动粘贴正文（兜底入口）</legend>
+          <div data-c2-paste-hint></div>
           <label>当资料为扫描件或想快速分析文本时，可直接粘贴正文
             <textarea name="text" rows="4" placeholder="粘贴课件提纲、章节正文或复习笔记…"></textarea>
           </label>
@@ -410,80 +826,50 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
   const dropzone = el.querySelector('[data-c1-dropzone]')
   const dropTitle = el.querySelector('[data-c1-drop-title]')
   const rejectionsEl = el.querySelector('[data-c1-rejections]')
+  const parsingEl = el.querySelector('[data-c2-parsing]')
   const queueEl = el.querySelector('[data-c1-queue]')
   const recentEl = el.querySelector('[data-c1-recent]')
+  const pasteHintEl = el.querySelector('[data-c2-paste-hint]')
+
+  const view = {
+    disposed: false,
+    subjectId,
+    navigate,
+    renderRejections() {
+      if (!view.disposed) rejectionsEl.innerHTML = renderRejectionBox(session.rejections)
+    },
+    renderParsing() {
+      if (!view.disposed) parsingEl.innerHTML = renderParsingSection(session.activeJob, session.failedJob)
+    },
+    renderQueue() {
+      if (!view.disposed) queueEl.innerHTML = renderQueueSection(session.queue, session.processing)
+    },
+    renderRecent(nextMaterials) {
+      if (nextMaterials) materials = nextMaterials
+      if (!view.disposed) recentEl.innerHTML = renderRecentSection(materials, selected?.id)
+    },
+    renderPasteHint() {
+      if (!view.disposed && pasteHintEl) pasteHintEl.innerHTML = renderPasteHint(session.pasteTitleHint)
+    },
+  }
+  activeView = view
+  view.renderRejections()
+  view.renderParsing()
+  view.renderQueue()
+  view.renderRecent()
+  view.renderPasteHint()
 
   function setDragHighlight(active) {
+    if (view.disposed) return
     dropzone.classList.toggle('is-dragover', active)
     dropTitle.textContent = active
       ? '松手即可加入解析队列'
       : '将课件或笔记拖到这里，或点击选择文件'
   }
 
-  function renderRejections() {
-    if (disposed) return
-    rejectionsEl.innerHTML = renderRejectionBox(rejections)
-  }
-
-  function renderQueue() {
-    if (disposed) return
-    queueEl.innerHTML = renderQueueSection(queue, processing)
-  }
-
-  function renderRecent() {
-    if (disposed) return
-    recentEl.innerHTML = renderRecentSection(materials, selected?.id)
-  }
-
-  async function processQueue() {
-    if (processing || disposed) return
-    processing = true
-    let lastItem = null
-    renderQueue()
-
-    try {
-      while (!disposed) {
-        const nextItem = queue.find(item => item.status === 'waiting')
-        if (!nextItem) break
-        lastItem = nextItem
-        nextItem.status = 'parsing'
-        nextItem.error = ''
-        renderQueue()
-
-        // Yield a frame so "解析中…" and remaining "等待中" items paint before parsing starts.
-        await new Promise(resolve => requestAnimationFrame(resolve))
-        if (disposed) return
-
-        try {
-          const result = await parseAndAnalyzeMaterial({ subjectId, file: nextItem.file })
-          if (disposed) return
-          nextItem.status = 'done'
-          nextItem.materialId = result.id
-          nextItem.focusCount = Array.isArray(result.focusItems) ? result.focusItems.length : 0
-          materials = await listMaterials(subjectId)
-          if (disposed) return
-          renderRecent()
-        } catch (err) {
-          if (disposed) return
-          nextItem.status = 'error'
-          nextItem.error = err?.message || '解析失败，请重试或改用粘贴。'
-        }
-        renderQueue()
-      }
-    } finally {
-      processing = false
-      if (!disposed) {
-        renderQueue()
-        if (runTotalCount === 1 && !runHadRejections && lastItem?.status === 'done' && lastItem.materialId) {
-          navigate('/upload', { materialId: lastItem.materialId })
-        }
-      }
-    }
-  }
-
   function enqueueFiles(fileList) {
     const files = Array.from(fileList || [])
-    if (!files.length || disposed) return
+    if (!files.length || view.disposed) return
 
     const nextRejections = []
     const validItems = []
@@ -495,7 +881,7 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
         continue
       }
       validItems.push({
-        id: `q_${++queueSeq}`,
+        id: `q_${++session.queueSeq}`,
         file,
         name: file.name,
         size: file.size,
@@ -507,29 +893,54 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
       })
     }
 
-    rejections = nextRejections
-    renderRejections()
+    session.rejections = nextRejections
+    view.renderRejections()
     if (nextRejections.length && store?.showToast) {
       store.showToast(nextRejections[0].message, 'warning')
     }
 
     if (!validItems.length) return
 
-    if (!processing) {
+    if (!session.processing) {
       // Clear finished items from an earlier completed batch before starting a fresh batch.
-      if (queue.length && queue.every(item => item.status !== 'waiting' && item.status !== 'parsing')) {
-        queue.length = 0
+      if (session.queue.length && session.queue.every(item => item.status !== 'waiting' && item.status !== 'parsing')) {
+        session.queue.length = 0
       }
-      runTotalCount = validItems.length
-      runHadRejections = nextRejections.length > 0
+      session.runTotalCount = validItems.length
+      session.runHadRejections = nextRejections.length > 0
+      session.failedJob = null
     } else {
-      runTotalCount += validItems.length
-      runHadRejections = runHadRejections || nextRejections.length > 0
+      session.runTotalCount += validItems.length
+      session.runHadRejections = session.runHadRejections || nextRejections.length > 0
     }
 
-    queue.push(...validItems)
-    renderQueue()
+    session.queue.push(...validItems)
+    view.renderQueue()
     processQueue()
+  }
+
+  function retryItem(itemId) {
+    const item = session.queue.find(entry => entry.id === itemId)
+    if (!item || item.status !== 'error') return
+    item.status = 'waiting'
+    item.error = ''
+    session.failedJob = null
+    session.runTotalCount = session.processing || session.queue.length > 1 ? Math.max(2, session.queue.length) : 1
+    session.runHadRejections = session.rejections.length > 0
+    view.renderQueue()
+    view.renderParsing()
+    processQueue()
+  }
+
+  function focusPasteFallback(filenameHint = '') {
+    if (filenameHint) {
+      session.pasteTitleHint = filenameHint
+      view.renderPasteHint()
+    }
+    const textarea = el.querySelector('[data-c1-paste-form] textarea')
+    if (!textarea) return
+    textarea.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    textarea.focus()
   }
 
   // Prevent browser from navigating to or opening dragged files anywhere on the page.
@@ -592,33 +1003,38 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
   })
 
   on('click', '[data-c1-clear-rejects]', () => {
-    rejections = []
-    renderRejections()
+    session.rejections = []
+    view.renderRejections()
   })
 
   on('click', '[data-c1-clear-queue]', () => {
-    if (processing) return
-    queue.length = 0
-    runTotalCount = 0
-    renderQueue()
+    if (session.processing) return
+    session.queue.length = 0
+    session.runTotalCount = 0
+    session.runHadRejections = false
+    session.failedJob = null
+    view.renderQueue()
+    view.renderParsing()
   })
 
-  on('click', '[data-c1-retry]', (_, button) => {
-    const item = queue.find(entry => entry.id === button.dataset.c1Retry)
-    if (!item || item.status !== 'error') return
-    item.status = 'waiting'
-    item.error = ''
-    runTotalCount = processing || queue.length > 1 ? Math.max(2, queue.length) : 1
-    runHadRejections = rejections.length > 0
-    renderQueue()
-    processQueue()
-  })
+  on('click', '[data-c1-retry]', (_, button) => retryItem(button.dataset.c1Retry))
+  on('click', '[data-c2-retry]', (_, button) => retryItem(button.dataset.c2Retry))
 
-  on('click', '[data-c1-focus-paste]', () => {
-    const textarea = el.querySelector('[data-c1-paste-form] textarea')
-    if (!textarea) return
-    textarea.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    textarea.focus()
+  on('click', '[data-c1-focus-paste]', (_, button) => focusPasteFallback(button.dataset.c1FocusPaste))
+  on('click', '[data-c2-use-paste]', (_, button) => focusPasteFallback(button.dataset.c2UsePaste))
+
+  on('click', '[data-c2-back-upload]', () => {
+    session.failedJob = null
+    session.rejections = []
+    if (!session.processing && session.queue.every(item => item.status === 'error' || item.status === 'done')) {
+      session.queue.length = 0
+      session.runTotalCount = 0
+      session.runHadRejections = false
+    }
+    view.renderRejections()
+    view.renderQueue()
+    view.renderParsing()
+    dropzone.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
   })
 
   let pasteBusy = false
@@ -632,11 +1048,17 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
     button.disabled = true
     status.textContent = '正在本地解析…'
     try {
-      const result = await parseAndAnalyzeMaterial({ subjectId, rawText })
-      if (!disposed) navigate('/upload', { materialId: result.id })
+      const result = await parseAndAnalyzeMaterial({
+        subjectId,
+        rawText,
+        title: session.pasteTitleHint || undefined,
+      })
+      session.pasteTitleHint = ''
+      session.failedJob = null
+      if (!view.disposed) navigate('/upload', { materialId: result.id })
     } finally {
       pasteBusy = false
-      if (!disposed) {
+      if (!view.disposed) {
         button.disabled = false
         status.textContent = ''
       }
@@ -644,7 +1066,8 @@ export async function mountUploadPage(el, { subjectId, match, on, navigate, stor
   })
 
   return () => {
-    disposed = true
+    view.disposed = true
+    if (activeView === view) activeView = null
     window.removeEventListener('dragover', onWindowDragOver)
     window.removeEventListener('drop', onWindowDrop)
     window.removeEventListener('dragend', onWindowDragEnd)
