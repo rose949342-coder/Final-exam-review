@@ -51,6 +51,9 @@ export async function mountWrongBookPage(el, { subjectId, match }) {
     getWrongBookStats(subjectId),
     getTopicTree(subjectId),
   ])
+  if (!groups.has(topicId)) {
+  groups.set(topicId, { name, items: [] })
+}
   const groups = groupByTopic(items, topics)
   const retryHref = '#/practice?mode=wrong'
     + (topicId ? '&topicId=' + encodeURIComponent(topicId) : '')
