@@ -1,18 +1,23 @@
-import { listQuestions, listWrongQuestions, submitAnswer } from '../lib/index.js'
+import { listQuestions, listWrongQuestions, submitAnswer, getTopicTree } from '../lib/index.js'
 import { escapeHtml as e } from '../core/dom.js'
 import { renderEmptyState } from '../components/states.js'
 import { answerField, answerValue } from './forms.js'
 import { readProgress, writeProgress, clearProgress, scopeKey } from './progress.js'
 
 export async function mountPracticePage(el, { match, subjectId, on }) {
-  const { type, year, mode } = match.query
+   const { type, year, mode } = match.query
+  const questionId = match.query.questionId
   const topicId = match.params.topicId || match.query.topicId
   const retry = mode === 'wrong'
-  const scope = scopeKey({ subjectId, topicId, type, year, mode: retry ? 'wrong_retry' : 'practice' })
+  const scope = scopeKey({ subjectId, topicId: questionId || topicId, type, year, mode: retry ? 'wrong_retry' : 'practice' })
 
-  const questions = retry
+  const questions = questionId && retry
+    ? (await listWrongQuestions({ subjectId, onlyActive: true })).filter(row => row.questionId === questionId).map(row => row.question)
+    : retry
     ? (await listWrongQuestions({ subjectId, topicId })).map(row => row.question)
     : await listQuestions({ subjectId, topicId, year, type })
+
+  const topicNames = new Map((await getTopicTree(subjectId)).map(t => [t.id, t.name]))
 
   let index = 0
   const results = new Map()
@@ -52,14 +57,153 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
     return `${m}:${s}`
   }
 
+  // ---- A4 · 交卷结果视图 ----
+  function formatAnswer(q, ans) {
+    if (ans == null || ans === '' || (Array.isArray(ans) && !ans.length)) return '未作答'
+    const opts = q.options || []
+    if (Array.isArray(ans)) {
+      return ans.map(k => {
+        const o = opts.find(x => x.key === k)
+        return o ? `${o.key}. ${o.text}` : String(k)
+      }).join('　')
+    }
+    if (q.type === 'judge') {
+      const t = String(ans).toLowerCase()
+      if (t === 't' || t === 'true' || t === '1') return '正确'
+      if (t === 'f' || t === 'false' || t === '0') return '错误'
+      return String(ans)
+    }
+    const o = opts.find(x => x.key === ans)
+    return o ? `${o.key}. ${o.text}` : String(ans)
+  }
+
+  function optionsHTML(q, r) {
+    if (!q.options || !q.options.length) return ''
+    const correctKeys = new Set(Array.isArray(r && r.correctAnswer) ? r.correctAnswer : String((r && r.correctAnswer) ?? '').split(''))
+    const userKeys = new Set(Array.isArray(r && r.userAnswer) ? r.userAnswer : String((r && r.userAnswer) ?? '').split(''))
+    const items = q.options.map(o => {
+      const chosen = userKeys.has(o.key)
+      const right = correctKeys.has(o.key)
+      let cls = 'a-opt'
+      if (chosen && right) cls += ' is-chosen is-right'
+      else if (chosen) cls += ' is-chosen is-wrong'
+      else if (right) cls += ' is-answer'
+      const mark = chosen
+        ? (right ? '<span class="a-opt-mark is-right" aria-hidden="true">✓</span>' : '<span class="a-opt-mark is-wrong" aria-hidden="true">✕</span>')
+        : (right ? '<span class="a-opt-mark is-answer" aria-hidden="true">✓</span>' : '')
+      return `<li class="${cls}"><span class="a-opt-key">${e(o.key)}</span><span class="a-opt-text">${e(o.text)}</span>${mark}</li>`
+    }).join('')
+    return `<ul class="a-opts">${items}</ul>`
+  }
+
+  function cardHTML(q, i) {
+    const r = results.get(q.id)
+    const state = r ? (r.isCorrect ? 'ok' : 'wrong') : 'pending'
+    const badge = r ? (r.isCorrect ? '答对' : '答错') : '未作答'
+    return `<article class="a-q-card is-${state}">
+      <button type="button" class="a-q-head" aria-expanded="false" aria-controls="a-q-body-${i}">
+        <span class="a-q-no">${i + 1}</span>
+        <span class="a-q-stem">${e(q.stem)}</span>
+        <span class="a-q-badge is-${state}">${badge}</span>
+        <svg class="a-q-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="a-q-body" id="a-q-body-${i}">
+        <div class="a-q-body-inner">
+          <p class="a-q-stem-full">${e(q.stem)}</p>
+          ${optionsHTML(q, r)}
+          <div class="a-q-compare">
+            <div class="a-q-my">我的答案<span>${e(formatAnswer(q, r ? r.userAnswer : null))}</span></div>
+            <div class="a-q-correct">正确答案<span>${e(formatAnswer(q, r ? r.correctAnswer : null))}</span></div>
+          </div>
+          <div class="a-q-analysis"><span class="a-q-analysis-label">解析</span><p>${e(r && r.explanation ? r.explanation : '暂无解析')}</p></div>
+        </div>
+      </div>
+    </article>`
+  }
+
+  function renderResult() {
+    const total = questions.length
+    const answered = [...results.values()]
+    const correctCount = answered.filter(r => r.isCorrect).length
+    const wrongCount = answered.filter(r => !r.isCorrect).length
+    const accuracy = total ? Math.round(correctCount / total * 100) : 0
+    const durationSec = Math.floor((Date.now() - startedAt) / 1000)
+    const R = 54
+    const CIRC = 2 * Math.PI * R
+    const ringDash = (accuracy / 100) * CIRC
+
+    const agg = new Map()
+    for (const q of questions) {
+      const r = results.get(q.id)
+      const tid = q.topicId || '__none'
+      if (!agg.has(tid)) agg.set(tid, { id: tid, total: 0, correct: 0 })
+      const s = agg.get(tid)
+      s.total += 1
+      if (r && r.isCorrect) s.correct += 1
+    }
+    const bars = [...agg.values()].map(s => ({
+      ...s,
+      name: topicNames.get(s.id) || (s.id === '__none' ? '未分类' : s.id),
+      pct: s.total ? Math.round(s.correct / s.total * 100) : 0
+    })).sort((a, b) => a.pct - b.pct)
+
+    const pointsHTML = bars.map((b, i) => {
+      const tone = b.pct >= 80 ? 'is-good' : b.pct >= 60 ? 'is-mid' : 'is-low'
+      return `<li class="a-point">
+        <div class="a-point-top">
+          <span class="a-point-name">${e(b.name)}</span>
+          <span class="a-point-meta">${b.correct} / ${b.total}<em>· ${b.pct}%</em></span>
+        </div>
+        <div class="a-point-track" role="progressbar" aria-valuenow="${b.pct}" aria-valuemin="0" aria-valuemax="100">
+          <span class="a-point-fill ${tone}" style="width:${b.pct}%;--i:${i}"></span>
+        </div>
+      </li>`
+    }).join('')
+
+    const parts = []
+    if (retry) parts.push('mode=wrong')
+    else {
+      if (type) parts.push('type=' + encodeURIComponent(type))
+      if (year) parts.push('year=' + encodeURIComponent(year))
+    }
+    const retryHref = '#' + (topicId ? '/practice/' + encodeURIComponent(topicId) : '/practice') + (parts.length ? '?' + parts.join('&') : '')
+
+    return `<h1>${retry ? '错题重练结果' : '练习结果'}</h1>
+      <div class="a-result">
+        <section class="a-hero">
+          <div class="a-score">
+            <div class="a-score-ring">
+              <svg class="a-ring" viewBox="0 0 128 128" aria-hidden="true">
+                <circle class="a-ring-bg" cx="64" cy="64" r="${R}"></circle>
+                <circle class="a-ring-fg" cx="64" cy="64" r="${R}" stroke-dasharray="${ringDash.toFixed(2)} ${CIRC.toFixed(2)}"></circle>
+              </svg>
+              <div class="a-score-center"><span class="a-score-num">${accuracy}</span><span class="a-score-unit">%</span></div>
+            </div>
+            <div class="a-score-label">得分率</div>
+          </div>
+          <dl class="a-hero-stats">
+            <div class="a-hero-stat"><dt>答对</dt><dd><b>${correctCount}</b><span>/ ${total}</span></dd></div>
+            <div class="a-hero-stat"><dt>用时</dt><dd><b>${formatTime(durationSec)}</b></dd></div>
+            <div class="a-hero-stat"><dt>错题</dt><dd><b>${wrongCount}</b><span>题</span></dd></div>
+          </dl>
+        </section>
+        ${bars.length ? `<section class="a-accuracy"><h2 class="a-h2">知识点正确率</h2><ul class="a-accuracy-list">${pointsHTML}</ul></section>` : ''}
+        <section class="a-questions">
+          <h2 class="a-h2">逐题回顾<span class="a-h2-sub">点击题目展开解析与答案</span></h2>
+          <div class="a-q-list">${questions.map((q, i) => cardHTML(q, i)).join('')}</div>
+        </section>
+        <div class="a-actions">
+          <a class="a-btn a-btn-primary" href="${retryHref}">再练一组</a>
+          <a class="a-btn a-btn-ghost" href="#/wrong-book">看错题本</a>
+        </div>
+      </div>`
+  }
+
   function draw() {
     const q = questions[index]
     const heading = '<h1>' + (retry ? '错题重练' : '自由练习') + '</h1>'
     if (finished) {
-      const correctCount = [...results.values()].filter(result => result.isCorrect).length
-      el.innerHTML = heading + '<h2>本次练习已交卷</h2><p>答对 ' + correctCount + ' / ' + questions.length
-        + ' 题，用时 ' + formatTime(Math.floor((Date.now() - startedAt) / 1000))
-        + '。</p><p><a href="#/wrong-book">查看错题本</a></p>'
+      el.innerHTML = renderResult()
       return
     }
     if (!q) {
@@ -114,6 +258,13 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
     draw()
   })
 
+  on('click', '.a-q-head', (_, head) => {
+    const card = head.closest('.a-q-card')
+    if (!card) return
+    const open = card.classList.toggle('is-open')
+    head.setAttribute('aria-expanded', String(open))
+  })
+
   on('change', 'form input[type=radio]', (_, input) => input.form?.requestSubmit())
   on('submit', 'form', async (event, form) => {
     event.preventDefault()
@@ -131,7 +282,7 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
         mode: retry ? 'wrong_retry' : 'practice',
         sessionId: scope
       })
-      results.set(q.id, result)
+      results.set(q.id, { ...result, userAnswer })
       persist()
       draw()
     } finally {
