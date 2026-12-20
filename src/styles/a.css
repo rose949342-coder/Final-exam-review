@@ -297,3 +297,19 @@
 .a-wrong-stem { flex: 1; min-width: 0; margin: 0 0 .4rem; color: var(--ink); white-space: pre-wrap; }
 .a-wrong-meta { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; color: var(--muted); font-size: .88rem; }
 .a-wrong-practice { flex: none; white-space: nowrap; font-weight: 600; }
+.a-wrong-question-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .8rem;
+}
+
+.a-wrong-stem {
+  flex: 1;
+  min-width: 0;
+}
+
+.a-wrong-practice {
+  flex: none;
+  white-space: nowrap;
+}
