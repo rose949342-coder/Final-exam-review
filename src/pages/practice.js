@@ -2,19 +2,19 @@ import { listQuestions, listWrongQuestions, submitAnswer, getTopicTree } from '.
 import { escapeHtml as e } from '../core/dom.js'
 import { renderEmptyState } from '../components/states.js'
 import { answerField, answerValue } from './forms.js'
+import { selectRetryQuestions } from './wrongRetry.js'
 import { readProgress, writeProgress, clearProgress, scopeKey } from './progress.js'
 
 export async function mountPracticePage(el, { match, subjectId, on }) {
-   const { type, year, mode } = match.query
-  const questionId = match.query.questionId
+  const { type, year, mode, questionId } = match.query
   const topicId = match.params.topicId || match.query.topicId
   const retry = mode === 'wrong'
   const scope = scopeKey({ subjectId, topicId: questionId || topicId, type, year, mode: retry ? 'wrong_retry' : 'practice' })
 
-  const questions = questionId && retry
-    ? (await listWrongQuestions({ subjectId, onlyActive: true })).filter(row => row.questionId === questionId).map(row => row.question)
-    : retry
-    ? (await listWrongQuestions({ subjectId, topicId })).map(row => row.question)
+  const saved = readProgress()
+  const questions = retry
+    ? selectRetryQuestions(await listWrongQuestions({ subjectId, topicId }), questionId,
+        saved?.scope === scope ? saved.retryIds : null)
     : await listQuestions({ subjectId, topicId, year, type })
 
   const topicNames = new Map((await getTopicTree(subjectId)).map(t => [t.id, t.name]))
@@ -25,8 +25,9 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
   let submitting = false
   let finished = false
 
-  const saved = readProgress()
-  if (saved && saved.scope === scope && saved.index < questions.length) {
+  const sameBatch = !retry || (saved?.retryIds?.length === questions.length
+    && questions.every((q, i) => saved.retryIds[i] === q.id))
+  if (saved && saved.scope === scope && sameBatch && saved.index < questions.length) {
     index = saved.index
     if (saved.results) {
       for (const question of questions) {
@@ -45,6 +46,7 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
       scope,
       index,
       total: questions.length,
+      ...(retry ? { retryIds: questions.map(q => q.id) } : {}),
       answered: results.size,
       results: serialized,
       startedAt
@@ -161,7 +163,7 @@ export async function mountPracticePage(el, { match, subjectId, on }) {
     }).join('')
 
     const parts = []
-    if (retry) parts.push('mode=wrong')
+    if (retry) parts.push('mode=wrong', 'round=' + Date.now())
     else {
       if (type) parts.push('type=' + encodeURIComponent(type))
       if (year) parts.push('year=' + encodeURIComponent(year))
