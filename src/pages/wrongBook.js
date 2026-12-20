@@ -14,7 +14,6 @@ function formatDate(value) {
     minute: '2-digit',
   }).format(date)
 }
-
 function groupByTopic(items, topics) {
   const topicNames = new Map(topics.map(topic => [topic.id, topic.name]))
   const parentNames = new Map(topics.map(topic => [topic.id, topicNames.get(topic.parentId)]))
@@ -23,14 +22,17 @@ function groupByTopic(items, topics) {
   for (const item of items) {
     const topicId = item.topicId || item.question.topicId || 'uncategorized'
     const topicName = topicNames.get(topicId) || '未分类'
-   const parentName = parentNames.get(topicId)
-const name = parentName ? `${parentName} / ${topicName}` : topicName
+    const parentName = parentNames.get(topicId)
+    const name = parentName ? `${parentName} / ${topicName}` : topicName
+
+    if (!groups.has(topicId)) {
+      groups.set(topicId, { name, items: [] })
+    }
     groups.get(topicId).items.push(item)
   }
 
   return [...groups.values()]
 }
-
 function renderGroup(group) {
   return `<details class="a-wrong-group" open>
     <summary><span>${e(group.name)}</span><span class="a-wrong-group-count">${group.items.length} 题</span></summary>
@@ -43,7 +45,6 @@ function renderGroup(group) {
     </li>`).join('')}</ul>
   </details>`
 }
-
 export async function mountWrongBookPage(el, { subjectId, match }) {
   const topicId = match.query.topicId
   const [items, stats, topics] = await Promise.all([
@@ -51,15 +52,14 @@ export async function mountWrongBookPage(el, { subjectId, match }) {
     getWrongBookStats(subjectId),
     getTopicTree(subjectId),
   ])
-  if (!groups.has(topicId)) {
-  groups.set(topicId, { name, items: [] })
-}
+
   const groups = groupByTopic(items, topics)
   const retryHref = '#/practice?mode=wrong'
     + (topicId ? '&topicId=' + encodeURIComponent(topicId) : '')
 
   el.innerHTML = '<h1>错题本</h1><p>待重练 ' + stats.activeCount + ' 题　已掌握 ' + stats.masteredCount + ' 题</p>'
-    + (items.length      ? '<a class="button" href="' + retryHref + '">开始重练</a><section class="a-wrong-groups">'
+    + (items.length
+      ? '<a class="button" href="' + retryHref + '">开始重练</a><section class="a-wrong-groups">'
         + groups.map(renderGroup).join('') + '</section>'
       : renderEmptyState('这里还没有待重练的题目。'))
 }
